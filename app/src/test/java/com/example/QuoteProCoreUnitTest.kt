@@ -1,8 +1,10 @@
 package com.example
 
+import com.example.core.print.AndroidDocumentPdfExporter
 import com.example.core.util.PriceCalculator
 import com.example.core.util.ShamsiDateUtils
 import com.example.data.mock.MockSubscriptionRepository
+import com.example.data.mock.SampleDataSeed
 import com.example.domain.model.DocumentLineItem
 import com.example.domain.model.SubscriptionPlan
 import kotlinx.coroutines.test.runTest
@@ -12,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * آزمون‌های واحد برای تبدیل تاریخ شمسی، محاسبه‌گر پیش‌فاکتور و سهمیه روزانه اشتراک.
+ * آزمون‌های واحد برای تبدیل تاریخ شمسی، محاسبه‌گر پیش‌فاکتور، خروجی PDF و سهمیه روزانه اشتراک.
  */
 class QuoteProCoreUnitTest {
 
@@ -62,5 +64,25 @@ class QuoteProCoreUnitTest {
 
         repo.switchPlanPreview(SubscriptionPlan.MONTHLY)
         assertTrue(repo.consumeDailyQuotaIfApplicable().isSuccess)
+    }
+
+    @Test
+    fun pdfExporter_buildsStyledRtlPrintHtmlWithPrintMediaQuery() {
+        val doc = SampleDataSeed.buildInitialDocuments().first()
+        val store = SampleDataSeed.defaultStoreProfile
+        val template = SampleDataSeed.sampleTemplates.first()
+
+        val html = AndroidDocumentPdfExporter.buildDocumentHtml(
+            document = doc,
+            store = store,
+            template = template
+        )
+
+        assertTrue(html.contains("""dir="rtl""""))
+        assertTrue(html.contains("@media print"))
+        assertTrue(html.contains("@page"))
+        assertTrue(html.contains(doc.documentNumber))
+        assertTrue(html.contains(store.storeName))
+        assertTrue(html.contains("<svg"))
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Edit
@@ -32,6 +33,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -91,6 +93,7 @@ fun CreateQuoteScreen(
     var editingLineItem by remember { mutableStateOf<DocumentLineItem?>(null) }
     var showSignaturePad by remember { mutableStateOf(false) }
     var showPreviewDialog by remember { mutableStateOf(false) }
+    var showAiPromptDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -252,6 +255,25 @@ fun CreateQuoteScreen(
                     ) {
                         Text("آیتم دلخواه")
                     }
+                }
+
+                OutlinedButton(
+                    onClick = { showAiPromptDialog = true },
+                    enabled = !state.isGeneratingAi,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("create_quote_ai_draft_button")
+                ) {
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        if (state.isGeneratingAi) "در حال تکمیل پیش‌فاکتور با هوش مصنوعی..."
+                        else "تکمیل هوشمند اقلام با هوش مصنوعی"
+                    )
+                }
+
+                if (state.isGeneratingAi) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
 
                 if (draft.items.isEmpty()) {
@@ -526,6 +548,17 @@ fun CreateQuoteScreen(
                 onDismiss = { showPreviewDialog = false }
             )
         }
+    }
+
+    if (showAiPromptDialog) {
+        AiQuotePromptDialog(
+            isLoading = state.isGeneratingAi,
+            onDismiss = { showAiPromptDialog = false },
+            onGenerate = { prompt ->
+                showAiPromptDialog = false
+                viewModel.generateQuoteWithAi(prompt)
+            }
+        )
     }
 }
 

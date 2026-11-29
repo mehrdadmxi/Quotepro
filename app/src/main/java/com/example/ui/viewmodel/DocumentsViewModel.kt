@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.util.ShamsiDateUtils
+import com.example.data.remote.XingchiGptQuoteService
 import com.example.di.QuoteProContainer
 import com.example.domain.model.DocumentStatus
 import com.example.domain.model.DocumentTemplate
@@ -60,11 +61,18 @@ class DocumentsViewModel(
     private val storeRepository: StoreRepository = QuoteProContainer.storeRepository,
     private val subscriptionRepository: SubscriptionRepository = QuoteProContainer.subscriptionRepository,
     private val pdfExportService: PdfExportService = QuoteProContainer.pdfExportService,
-    private val onlineVerificationLinkService: OnlineVerificationLinkService = QuoteProContainer.onlineVerificationLinkService
+    private val onlineVerificationLinkService: OnlineVerificationLinkService = QuoteProContainer.onlineVerificationLinkService,
+    private val aiQuoteService: XingchiGptQuoteService = QuoteProContainer.xingchiGptQuoteService
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
     private val activeFilter = MutableStateFlow(DocumentListFilter.ALL)
+
+    private val _aiMessageResult = MutableStateFlow<String?>(null)
+    val aiMessageResult: StateFlow<String?> = _aiMessageResult
+
+    private val _isDraftingAiMessage = MutableStateFlow(false)
+    val isDraftingAiMessage: StateFlow<Boolean> = _isDraftingAiMessage
 
     private val _events = MutableSharedFlow<String>()
     val events: SharedFlow<String> = _events.asSharedFlow()
@@ -214,5 +222,23 @@ class DocumentsViewModel(
                     ?: "لینک تأیید آنلاین در نسخه آزمایشی متصل نشده است."
             )
         }
+    }
+
+    fun generateCustomerMessageWithAi(document: QuoteDocument) {
+        if (_isDraftingAiMessage.value) return
+        viewModelScope.launch {
+            _isDraftingAiMessage.value = true
+            val result = aiQuoteService.draftCustomerCoverMessage(document, uiState.value.storeProfile)
+            _isDraftingAiMessage.value = false
+            result.onSuccess { msg ->
+                _aiMessageResult.value = msg
+            }.onFailure { err ->
+                _events.emit(err.message ?: "خطا در تولید پیام با هوش مصنوعی")
+            }
+        }
+    }
+
+    fun clearAiMessageResult() {
+        _aiMessageResult.value = null
     }
 }

@@ -316,6 +316,7 @@
     catFilter: "ALL",
     draft: null,
     modal: null, // null | { type, ... }
+    aiLoading: false,
     toast: null
   };
 
@@ -429,7 +430,7 @@
         </div>
         ${template.cat === "لوکس" ? `<div style="height:3px;background:${template.accent};"></div>` : ""}
         <div class="doc-sheet-body">
-          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;">
+          <div class="doc-customer-box" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;">
             <div class="row-between">
               <strong>خریدار: ${esc(doc.customer?.companyName ? `${doc.customer.companyName} (${doc.customer.fullName})` : doc.customer?.fullName)}</strong>
               <span style="font-size:0.82rem;color:${template.primary};font-weight:700;">اعتبار تا: ${formatShamsi(expiry)}</span>
@@ -452,7 +453,7 @@
             </table>
           </div>
 
-          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;font-size:0.86rem;">
+          <div class="doc-totals-box" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;font-size:0.86rem;">
             <div class="row-between"><span>جمع اقلام:</span><span>${formatToman(totals.subAfterLine)}</span></div>
             ${totals.invDisc > 0 ? `<div class="row-between" style="color:#059669;"><span>تخفیف کل:</span><span>- ${formatToman(totals.invDisc)}</span></div>` : ""}
             ${doc.taxPercent > 0 ? `<div class="row-between"><span>مالیات و عوارض (${toFaDigits(doc.taxPercent)}٪):</span><span>${formatToman(totals.taxAmount)}</span></div>` : ""}
@@ -466,7 +467,7 @@
 
           ${doc.notes ? `<div style="font-size:0.82rem;color:#475569;"><strong>توضیحات:</strong> ${esc(doc.notes)}</div>` : ""}
 
-          <div class="grid-2" style="margin-top:4px;">
+          <div class="grid-2 doc-signatures-grid" style="margin-top:4px;">
             <div style="border:1px solid #e2e8f0;border-radius:12px;padding:10px;text-align:center;">
               <div style="font-size:0.78rem;font-weight:700;color:#475569;">مهر و تأیید فروشنده</div>
               ${stampHtml}
@@ -828,6 +829,7 @@
                 ${state.catalog.map((it) => `<option value="${esc(it.id)}">${esc(it.title)} (${formatToman(it.unitPrice)})</option>`).join("")}
               </select>
               <button class="btn btn-outline" data-action="add-custom-line">+ ردیف دلخواه</button>
+              <button class="btn btn-primary" data-action="open-ai-quote" ${ui.aiLoading ? "disabled" : ""}>${ui.aiLoading ? "در حال تولید با هوش مصنوعی..." : "✨ تکمیل هوشمند با AI"}</button>
             </div>
           </div>
 
@@ -971,6 +973,7 @@
             ${doc.status === "DRAFT" ? `<button class="btn btn-primary" data-doc-action="finalize">نهایی‌سازی سند</button>` : ""}
             ${doc.status !== "APPROVED" && doc.status !== "CONVERTED" ? `<button class="btn btn-green" data-doc-action="approve">تأیید مشتری</button>` : ""}
             ${doc.type === "PROFORMA" ? `<button class="btn btn-navy" data-doc-action="convert">تبدیل به فاکتور فروش</button>` : ""}
+            <button class="btn btn-primary" data-action="ai-customer-msg" ${ui.aiLoading ? "disabled" : ""}>${ui.aiLoading ? "در حال نگارش پیام..." : "✨ نگارش پیام مشتری با هوش مصنوعی"}</button>
             <button class="btn btn-danger" data-doc-action="delete">حذف سند</button>
           </div>
         </div>
@@ -985,7 +988,7 @@
 
     return `
       <div class="stack">
-        <div class="page-header">
+        <div class="page-header no-print">
           <div>
             <h1 class="page-title">گالری قالب‌های سند</h1>
             <p class="page-sub">قالب‌های رایگان و حرفه‌ای در سبک‌های ساده، رسمی و لوکس</p>
@@ -993,7 +996,7 @@
           <button class="btn btn-outline" data-nav="${ui.templateTargetDocId ? "detail" : "dashboard"}">بازگشت</button>
         </div>
 
-        <div class="grid-2">
+        <div class="grid-2 no-print">
           ${TEMPLATES.map((t) => {
             const locked = t.tier === "PAID" && state.subscription.plan === "FREE";
             const selected = activeTpl.id === t.id;
@@ -1014,11 +1017,14 @@
         </div>
 
         ${ui.templateTargetDocId ? `
-          <button class="btn btn-primary btn-lg" data-apply-tpl="${activeTpl.id}">اعمال قالب «${esc(activeTpl.nameFa)}» روی سند</button>
+          <button class="btn btn-primary btn-lg no-print" data-apply-tpl="${activeTpl.id}">اعمال قالب «${esc(activeTpl.nameFa)}» روی سند</button>
         ` : ""}
 
         ${targetDoc ? `
-          <h3 style="margin-top:8px;">پیش‌نمایش زنده با قالب «${esc(activeTpl.nameFa)}»</h3>
+          <div class="row-between no-print" style="margin-top:8px;">
+            <h3>پیش‌نمایش زنده با قالب «${esc(activeTpl.nameFa)}»</h3>
+            <button class="btn btn-navy" data-action="print-template-doc">خروجی PDF / چاپ این قالب</button>
+          </div>
           ${renderDocumentSheetHtml(targetDoc, activeTpl, false)}
         ` : ""}
       </div>
@@ -1148,9 +1154,12 @@
       return `
         <div class="modal-backdrop">
           <div class="modal-box stack">
-            <div class="row-between">
+            <div class="row-between no-print">
               <h3>پیش‌نمایش سند</h3>
-              <button class="btn btn-outline" data-action="close-modal">بستن</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-navy" data-action="print-draft-doc">خروجی PDF / چاپ</button>
+                <button class="btn btn-outline" data-action="close-modal">بستن</button>
+              </div>
             </div>
             ${renderDocumentSheetHtml({ ...d, customer }, tpl, false)}
           </div>
@@ -1177,13 +1186,57 @@
         </div>
       `;
     }
+
+    if (ui.modal.type === "ai-quote") {
+      const samples = [
+        "تجهیز دفتر کار با ۲ لپ‌تاپ مهندسی، ۱ چاپگر لیزری و نصب شبکه",
+        "پکیج پشتیبانی فنی ۳ ماهه سرور و ۵۰ متر کابل‌کشی شبکه",
+        "فروش ۳ عدد مانیتور طراحی ۲۷ اینچ همراه با ارسال و نصب"
+      ];
+      return `
+        <div class="modal-backdrop">
+          <div class="modal-box stack">
+            <h3>✨ تکمیل هوشمند پیش‌فاکتور</h3>
+            <p class="page-sub">سفارش مشتری را کوتاه توضیح دهید تا ردیف‌های کالا/خدمت، قیمت برآوردی و شرایط پرداخت پیشنهاد شود.</p>
+            <form id="ai-quote-form" class="stack">
+              <div class="field">
+                <label>شرح سفارش مشتری</label>
+                <textarea class="textarea" id="ai-quote-prompt-input" rows="3" placeholder="مثلاً: ۲ دستگاه لپ‌تاپ مهندسی و راه‌اندازی شبکه..." required>${esc(ui.modal.prompt || "")}</textarea>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${samples.map((s) => `<button type="button" class="btn btn-outline" style="font-size:0.78rem;min-height:34px;padding:4px 10px;" data-ai-sample="${esc(s)}">${esc(s)}</button>`).join("")}
+              </div>
+              <div class="row-between">
+                <button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button>
+                <button type="submit" class="btn btn-primary" ${ui.aiLoading ? "disabled" : ""}>${ui.aiLoading ? "در حال تولید..." : "تولید اقلام"}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ui.modal.type === "ai-message") {
+      return `
+        <div class="modal-backdrop">
+          <div class="modal-box stack">
+            <h3>✨ پیام آماده ارسال به مشتری</h3>
+            <textarea class="textarea" id="ai-generated-message-box" rows="7" readonly>${esc(ui.modal.message || "")}</textarea>
+            <div class="row-between">
+              <button type="button" class="btn btn-outline" data-action="close-modal">بستن</button>
+              <button type="button" class="btn btn-primary" data-action="copy-ai-msg">کپی متن پیام</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
     return "";
   }
 
   function render() {
     const root = document.getElementById("app");
     if (!state.session) {
-      root.innerHTML = renderAuth() + (ui.toast ? `<div class="toast">${esc(ui.toast)}</div>` : "");
+      root.innerHTML = renderAuth() + (ui.toast ? `<div class="toast no-print">${esc(ui.toast)}</div>` : "");
       bindEvents();
       return;
     }
@@ -1239,7 +1292,7 @@
         `).join("")}
       </nav>
       ${renderModal()}
-      ${ui.toast ? `<div class="toast">${esc(ui.toast)}</div>` : ""}
+      ${ui.toast ? `<div class="toast no-print">${esc(ui.toast)}</div>` : ""}
     `;
     bindEvents();
   }
@@ -1648,7 +1701,31 @@
     document.querySelectorAll("[data-doc-filter]").forEach((el) => {
       el.addEventListener("click", () => { ui.docFilter = el.getAttribute("data-doc-filter"); render(); });
     });
-    document.querySelector("[data-action='print-doc']")?.addEventListener("click", () => window.print());
+
+    const triggerDocumentPdfPrint = (doc) => {
+      const prevTitle = document.title;
+      const safeNum = toEnDigits(doc?.documentNumber || "Document").replace(/[^\w\-]+/g, "-");
+      document.title = `QuotePro-${safeNum}`;
+      const restore = () => {
+        document.title = prevTitle;
+        window.removeEventListener("afterprint", restore);
+      };
+      window.addEventListener("afterprint", restore);
+      window.print();
+      setTimeout(restore, 1500);
+    };
+
+    document.querySelector("[data-action='print-doc']")?.addEventListener("click", () => {
+      const doc = state.documents.find((d) => d.id === ui.selectedDocId);
+      triggerDocumentPdfPrint(doc);
+    });
+    document.querySelector("[data-action='print-draft-doc']")?.addEventListener("click", () => {
+      triggerDocumentPdfPrint(ui.draft);
+    });
+    document.querySelector("[data-action='print-template-doc']")?.addEventListener("click", () => {
+      const targetDoc = state.documents.find((d) => d.id === ui.templateTargetDocId) || state.documents[0];
+      triggerDocumentPdfPrint(targetDoc);
+    });
     document.querySelector("[data-action='open-sig']")?.addEventListener("click", () => {
       const doc = state.documents.find((d) => d.id === ui.selectedDocId);
       ui.modal = { type: "signature", target: "doc", signerName: doc?.signerName || doc?.customer?.fullName || "" };
@@ -1727,6 +1804,101 @@
       state.session = sess;
       saveState();
       showToast("داده‌های آزمایشی بازنشانی شدند.");
+    });
+
+    document.querySelector("[data-action='open-ai-quote']")?.addEventListener("click", () => {
+      ui.modal = { type: "ai-quote", prompt: "" };
+      render();
+    });
+
+    document.querySelectorAll("[data-ai-sample]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const input = document.getElementById("ai-quote-prompt-input");
+        if (input) input.value = el.getAttribute("data-ai-sample") || "";
+      });
+    });
+
+    document.getElementById("ai-quote-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const prompt = document.getElementById("ai-quote-prompt-input")?.value?.trim() || "";
+      if (prompt.length < 3 || ui.aiLoading) return;
+      ui.aiLoading = true;
+      ui.modal = null;
+      render();
+      try {
+        const res = await fetch("/api/ai-quote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "quote", prompt, storeName: state.store.storeName })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "خطا در سرویس هوش مصنوعی");
+        const added = (data.items || []).map((it, idx) => ({
+          id: `li_${Date.now()}_${idx}`,
+          title: it.title,
+          unit: it.unit || "عدد",
+          quantity: Number(it.quantity) || 1,
+          unitPrice: Number(it.unitPrice) || 0,
+          lineDiscount: 0
+        }));
+        if (ui.draft) {
+          ui.draft.items = ui.draft.items.concat(added);
+          if (data.notes) ui.draft.notes = data.notes;
+        }
+        showToast(`پیشنهاد هوشمند (${toFaDigits(added.length)} ردیف) اضافه شد.`);
+      } catch (err) {
+        showToast(err.message || "خطا در ارتباط با سرویس هوش مصنوعی");
+      } finally {
+        ui.aiLoading = false;
+        render();
+      }
+    });
+
+    document.querySelector("[data-action='ai-customer-msg']")?.addEventListener("click", async () => {
+      const doc = state.documents.find((d) => d.id === ui.selectedDocId);
+      if (!doc || ui.aiLoading) return;
+      ui.aiLoading = true;
+      render();
+      try {
+        const totals = calcTotals(doc);
+        const expiry = addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7);
+        const docSummary = [
+          `نام فروشگاه: ${state.store.storeName}`,
+          `شماره تلفن فروشگاه: ${state.store.phone}`,
+          `نوع سند: ${doc.type === "INVOICE" ? "فاکتور فروش" : "پیش‌فاکتور"}`,
+          `شماره سند: ${doc.documentNumber}`,
+          `نام مشتری: ${doc.customer?.fullName || ""} (${doc.customer?.companyName || ""})`,
+          `تاریخ صدور شمسی: ${formatShamsi(doc.issueDate)}`,
+          `اعتبار تا: ${formatShamsi(expiry)}`,
+          `تعداد اقلام: ${(doc.items || []).length}`,
+          `مبلغ نهایی قابل پرداخت: ${formatToman(totals.grandTotal)}`,
+          `توضیحات: ${doc.notes || ""}`
+        ].join("\n");
+        const res = await fetch("/api/ai-quote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "message", documentSummary: docSummary })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "خطا در تولید پیام");
+        ui.modal = { type: "ai-message", message: data.message };
+      } catch (err) {
+        showToast(err.message || "خطا در ارتباط با سرویس هوش مصنوعی");
+      } finally {
+        ui.aiLoading = false;
+        render();
+      }
+    });
+
+    document.querySelector("[data-action='copy-ai-msg']")?.addEventListener("click", async () => {
+      const text = document.getElementById("ai-generated-message-box")?.value || "";
+      try {
+        await navigator.clipboard.writeText(text);
+        ui.modal = null;
+        showToast("متن پیام در حافظه کپی شد.");
+      } catch (_) {
+        showToast("متن پیام آماده کپی است؛ دستی کپی کنید.");
+      }
     });
 
     document.querySelectorAll("[data-action='close-modal']").forEach((el) => {

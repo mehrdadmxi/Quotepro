@@ -9,6 +9,7 @@ import com.example.data.mock.MockSubscriptionRepository
 import com.example.data.mock.PendingOnlineVerificationService
 import com.example.data.mock.PendingPaymentGatewayService
 import com.example.data.mock.PendingPdfExportService
+import com.example.data.remote.XingchiGptQuoteService
 import com.example.domain.repository.AuthRepository
 import com.example.domain.repository.CatalogRepository
 import com.example.domain.repository.CustomerRepository
@@ -34,4 +35,5 @@ object QuoteProContainer {
     val pdfExportService: PdfExportService by lazy { PendingPdfExportService() }
     val onlineVerificationLinkService: OnlineVerificationLinkService by lazy { PendingOnlineVerificationService() }
     val paymentGatewayService: PaymentGatewayService by lazy { PendingPaymentGatewayService() }
+    val xingchiGptQuoteService: XingchiGptQuoteService by lazy { XingchiGptQuoteService() }
 }

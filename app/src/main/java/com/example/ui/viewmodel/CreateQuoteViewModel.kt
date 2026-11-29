@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.util.DocumentTotals
 import com.example.core.util.PriceCalculator
 import com.example.core.util.ShamsiDateUtils
+import com.example.data.remote.XingchiGptQuoteService
 import com.example.di.QuoteProContainer
 import com.example.domain.model.CatalogItem
 import com.example.domain.model.Customer
@@ -78,7 +79,8 @@ data class CreateQuoteUiState(
     val catalogItems: List<CatalogItem>,
     val templates: List<DocumentTemplate>,
     val storeProfile: StoreProfile,
-    val subscriptionState: SubscriptionState
+    val subscriptionState: SubscriptionState,
+    val isGeneratingAi: Boolean = false
 )
 
 sealed interface CreateQuoteEvent {
@@ -94,10 +96,12 @@ class CreateQuoteViewModel(
     private val catalogRepository: CatalogRepository = QuoteProContainer.catalogRepository,
     private val documentRepository: DocumentRepository = QuoteProContainer.documentRepository,
     private val storeRepository: StoreRepository = QuoteProContainer.storeRepository,
-    private val subscriptionRepository: SubscriptionRepository = QuoteProContainer.subscriptionRepository
+    private val subscriptionRepository: SubscriptionRepository = QuoteProContainer.subscriptionRepository,
+    private val aiQuoteService: XingchiGptQuoteService = QuoteProContainer.xingchiGptQuoteService
 ) : ViewModel() {
 
     private val initialStore = storeRepository.storeProfile.value
+    private val isGeneratingAi = MutableStateFlow(false)
     private val draftState = MutableStateFlow(
         CreateQuoteDraft(
             documentNumber = documentRepository.nextDocumentNumber(),
@@ -118,15 +122,20 @@ class CreateQuoteViewModel(
         customerRepository.customers,
         catalogRepository.items,
         documentRepository.templates,
-        combine(storeRepository.storeProfile, subscriptionRepository.subscriptionState) { s, sub -> s to sub }
-    ) { draft, customers, catalog, templates, (store, sub) ->
+        combine(
+            storeRepository.storeProfile,
+            subscriptionRepository.subscriptionState,
+            isGeneratingAi
+        ) { s, sub, loading -> Triple(s, sub, loading) }
+    ) { draft, customers, catalog, templates, (store, sub, loading) ->
         CreateQuoteUiState(
             draft = draft,
             customers = customers,
             catalogItems = catalog,
             templates = templates,
             storeProfile = store,
-            subscriptionState = sub
+            subscriptionState = sub,
+            isGeneratingAi = loading
         )
     }.stateIn(
         scope = viewModelScope,
@@ -137,7 +146,8 @@ class CreateQuoteViewModel(
             catalogItems = catalogRepository.items.value,
             templates = documentRepository.templates.value,
             storeProfile = initialStore,
-            subscriptionState = subscriptionRepository.subscriptionState.value
+            subscriptionState = subscriptionRepository.subscriptionState.value,
+            isGeneratingAi = false
         )
     )
 
@@ -383,5 +393,36 @@ class CreateQuoteViewModel(
             },
             notes = store.defaultNotes
         )
+    }
+
+    fun generateQuoteWithAi(prompt: String) {
+        if (isGeneratingAi.value) return
+        viewModelScope.launch {
+            isGeneratingAi.value = true
+            val result = aiQuoteService.generateQuoteDraftFromPrompt(
+                userPrompt = prompt,
+                storeName = storeRepository.storeProfile.value.storeName
+            )
+            isGeneratingAi.value = false
+            result.onSuccess { suggestion ->
+                if (suggestion.suggestedItems.isEmpty() && suggestion.suggestedNotes.isBlank()) {
+                    _events.emit(CreateQuoteEvent.ShowMessage("موردی از پاسخ هوش مصنوعی استخراج نشد."))
+                } else {
+                    draftState.update { current ->
+                        current.copy(
+                            items = current.items + suggestion.suggestedItems,
+                            notes = suggestion.suggestedNotes.ifBlank { current.notes }
+                        )
+                    }
+                    _events.emit(
+                        CreateQuoteEvent.ShowMessage(
+                            "پیشنهاد هوشمند (${suggestion.suggestedItems.size} ردیف) به پیش‌فاکتور اضافه شد."
+                        )
+                    )
+                }
+            }.onFailure { err ->
+                _events.emit(CreateQuoteEvent.ShowMessage(err.message ?: "خطا در ارتباط با سرویس هوش مصنوعی"))
+            }
+        }
     }
 }

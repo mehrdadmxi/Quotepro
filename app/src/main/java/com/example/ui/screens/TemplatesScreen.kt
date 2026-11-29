@@ -22,10 +22,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -36,15 +38,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.print.AndroidDocumentPdfExporter
 import com.example.domain.model.DocumentTemplate
 import com.example.domain.model.SubscriptionPlan
 import com.example.domain.model.TemplateTier
@@ -55,6 +60,7 @@ import com.example.ui.theme.AmberSoft
 import com.example.ui.theme.EmeraldSoft
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.viewmodel.DocumentsViewModel
+import kotlinx.coroutines.launch
 
 /**
  * صفحه ۹: انتخاب قالب سند (قالب‌های رایگان و پولی در سبک‌های ساده، رسمی و لوکس).
@@ -69,6 +75,8 @@ fun TemplatesScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     val sampleOrTargetDoc = remember(state.allDocuments, targetDocumentId) {
         if (targetDocumentId != null) {
@@ -159,11 +167,36 @@ fun TemplatesScreen(
             if (sampleOrTargetDoc != null) {
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "پیش‌نمایش زنده با قالب «${previewTemplate.nameFa}»",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "پیش‌نمایش زنده با قالب «${previewTemplate.nameFa}»",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                AndroidDocumentPdfExporter.exportDocumentToPdf(
+                                    context = context,
+                                    document = sampleOrTargetDoc,
+                                    store = state.storeProfile,
+                                    template = previewTemplate,
+                                    onError = { err ->
+                                        coroutineScope.launch { snackbarHostState.showSnackbar(err) }
+                                    }
+                                )
+                            },
+                            modifier = Modifier.testTag("templates_export_pdf_button")
+                        ) {
+                            Icon(Icons.Outlined.PictureAsPdf, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("خروجی PDF")
+                        }
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     DocumentRenderPreview(
                         document = sampleOrTargetDoc,

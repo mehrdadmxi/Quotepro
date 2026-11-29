@@ -481,9 +481,90 @@ button, input, select, textarea {
   .grid-2 { grid-template-columns: 1fr; }
 }
 
-@media print {
-  body { background: #fff; }
-  .sidebar, .mobile-nav, .no-print { display: none !important; }
-  .main-area { padding: 0; max-width: 100%; }
-  .doc-sheet { box-shadow: none; border: 1px solid #cbd5e1; }
+@page {
+  size: A4 portrait;
+  margin: 12mm;
 }
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: auto !important;
+  }
+
+  .sidebar,
+  .mobile-nav,
+  .no-print,
+  .toast,
+  .page-header,
+  button,
+  .btn {
+    display: none !important;
+  }
+
+  .app-shell {
+    display: block !important;
+    min-height: auto !important;
+  }
+
+  .main-area {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  /* وقتی پیش‌نمایش سند در مودال باز است، فقط برگه سند چاپ شود */
+  body:has(.modal-backdrop .doc-sheet) .app-shell {
+    display: none !important;
+  }
+
+  .modal-backdrop {
+    position: static !important;
+    inset: auto !important;
+    background: transparent !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+
+  .modal-box {
+    max-width: 100% !important;
+    width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+
+  .doc-sheet {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 12px !important;
+    width: 100% !important;
+  }
+
+  .doc-sheet-header,
+  .doc-customer-box,
+  .doc-totals-box,
+  .doc-signatures-grid,
+  .doc-table tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .doc-table thead {
+    display: table-header-group;
+  }
+}
+
