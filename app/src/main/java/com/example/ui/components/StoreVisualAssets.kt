@@ -2,12 +2,13 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,7 +24,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,13 +31,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.R
 import com.example.domain.model.StoreProfile
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.RoyalBlue
 
 /**
- * نمایش لوگوی فروشگاه (لوگوی انتخاب‌شده کاربر، لوگوی نمونه یا مونوگرام).
+ * نمایش لوگوی فروشگاه (لوگوی بارگذاری‌شده کاربر یا مونوگرام نام فروشگاه).
  */
 @Composable
 fun StoreLogoView(
@@ -51,54 +50,41 @@ fun StoreLogoView(
         color = Color.White,
         border = BorderStroke(1.dp, Color(0xFFE2E8F0))
     ) {
-        when {
-            !store.logoUri.isNullOrBlank() -> {
-                AsyncImage(
-                    model = store.logoUri,
-                    contentDescription = "لوگوی فروشگاه ${store.storeName}",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(14.dp))
+        if (!store.logoUri.isNullOrBlank()) {
+            AsyncImage(
+                model = store.logoUri,
+                contentDescription = "لوگوی فروشگاه ${store.storeName}",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(14.dp))
+            )
+        } else {
+            val monogram = store.storeName.trim().take(2).ifBlank { "ف" }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(RoyalBlue.copy(alpha = 0.08f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = monogram,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = NavyPrimary,
+                    fontWeight = FontWeight.Bold
                 )
-            }
-            store.useSampleLogo -> {
-                Image(
-                    painter = painterResource(id = R.drawable.img_sample_store_logo),
-                    contentDescription = "لوگوی نمونه فروشگاه",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                )
-            }
-            else -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(RoyalBlue.copy(alpha = 0.1f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = store.storeName.take(2),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = NavyPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
             }
         }
     }
 }
 
 /**
- * نمایش مهر فروشگاه (تصویر PNG بارگذاری‌شده یا مهر برداری رسمی داخلی).
+ * نمایش مهر فروشگاه (تصویر PNG بارگذاری‌شده یا مهر برداری ساخته‌شده از نام فروشگاه و صنف).
  */
 @Composable
 fun StoreStampView(
     store: StoreProfile,
-    size: Dp = 92.dp,
+    size: Dp = 88.dp,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -109,14 +95,14 @@ fun StoreStampView(
             !store.stampUri.isNullOrBlank() -> {
                 AsyncImage(
                     model = store.stampUri,
-                    contentDescription = "مهر فروشگاه با فرمت PNG",
+                    contentDescription = "مهر فروشگاه",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
                         .rotate(-6f)
                 )
             }
-            store.useBuiltInStamp -> {
+            store.useBuiltInStamp && store.storeName.isNotBlank() -> {
                 val stampBlue = Color(0xFF1D4ED8).copy(alpha = 0.85f)
                 Box(
                     modifier = Modifier
@@ -154,16 +140,16 @@ fun StoreStampView(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = "مهر معتبر",
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = stampBlue,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .border(0.8.dp, stampBlue, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
+                        if (store.guildName.isNotBlank()) {
+                            Text(
+                                text = store.guildName.take(14),
+                                fontSize = 7.5.sp,
+                                color = stampBlue,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -180,6 +166,48 @@ fun StoreStampView(
                         color = Color(0xFF94A3B8)
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * نمایش امضای ذخیره‌شده فروشنده (تصویر آپلودی یا خطوط ترسیم‌شده).
+ */
+@Composable
+fun SellerSignatureView(
+    store: StoreProfile,
+    modifier: Modifier = Modifier,
+    inkColor: Color = NavyPrimary
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(64.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            !store.sellerSignatureUri.isNullOrBlank() -> {
+                AsyncImage(
+                    model = store.sellerSignatureUri,
+                    contentDescription = "امضای فروشنده",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            store.sellerSignatureStrokes.isNotEmpty() -> {
+                SignatureRenderer(
+                    strokes = store.sellerSignatureStrokes,
+                    modifier = Modifier.fillMaxSize(),
+                    inkColor = inkColor
+                )
+            }
+            else -> {
+                Text(
+                    text = "امضای فروشنده",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF94A3B8)
+                )
             }
         }
     }

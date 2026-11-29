@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -34,7 +34,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -48,26 +47,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
-import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.RoyalBlue
 import com.example.ui.viewmodel.AuthViewModel
 
 /**
- * صفحه ۱: ورود و ثبت‌نام کسب‌وکار در QuotePro.
+ * صفحه ۱: ورود و ثبت‌نام واقعی کسب‌وکار در QuotePro با ظاهر ساده و تمیز.
  */
 @Composable
 fun AuthScreen(
@@ -80,56 +73,46 @@ fun AuthScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(NavyPrimary, NavyDeep, MaterialTheme.colorScheme.background)
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            // سربرگ تصویری و برند QuotePro
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 520.dp),
-                shape = RoundedCornerShape(24.dp),
-                color = Color.White.copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                    .widthIn(max = 480.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_auth_hero),
-                        contentDescription = "تصویر پس‌زمینه سازمانی QuotePro",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp)
-                            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = RoyalBlue,
-                            modifier = Modifier.size(48.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            color = NavyPrimary,
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
                                     contentDescription = "لوگوی QuotePro",
                                     tint = Color.White,
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
@@ -137,37 +120,18 @@ fun AuthScreen(
                         Column {
                             Text(
                                 text = "QuotePro",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "سامانه هوشمند صدور پیش‌فاکتور و فاکتور فروش",
+                                text = "صدور پیش‌فاکتور و فاکتور رسمی",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.85f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                }
-            }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // کارت فرم ورود و ثبت‌نام
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 8.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
                     SingleChoiceSegmentedButtonRow(
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -194,7 +158,7 @@ fun AuthScreen(
                             OutlinedTextField(
                                 value = uiState.fullName,
                                 onValueChange = viewModel::onFullNameChange,
-                                label = { Text("نام و نام خانوادگی مدیر") },
+                                label = { Text("نام و نام خانوادگی مدیر *") },
                                 leadingIcon = {
                                     Icon(Icons.Outlined.Person, contentDescription = null)
                                 },
@@ -206,7 +170,7 @@ fun AuthScreen(
                             OutlinedTextField(
                                 value = uiState.storeName,
                                 onValueChange = viewModel::onStoreNameChange,
-                                label = { Text("نام فروشگاه یا شرکت") },
+                                label = { Text("نام فروشگاه یا شرکت *") },
                                 leadingIcon = {
                                     Icon(Icons.Outlined.Storefront, contentDescription = null)
                                 },
@@ -215,14 +179,27 @@ fun AuthScreen(
                                     .fillMaxWidth()
                                     .testTag("auth_storename_input")
                             )
+                            OutlinedTextField(
+                                value = uiState.guildName,
+                                onValueChange = viewModel::onGuildNameChange,
+                                label = { Text("نام صنف / رسته شغلی *") },
+                                placeholder = { Text("مثلاً لوازم دیجیتال، تاسیسات، پوشاک...") },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.Category, contentDescription = null)
+                                },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_guildname_input")
+                            )
                         }
                     }
 
                     OutlinedTextField(
                         value = uiState.phoneOrEmail,
                         onValueChange = viewModel::onPhoneOrEmailChange,
-                        label = { Text("شماره موبایل یا ایمیل") },
-                        placeholder = { Text("مثلاً ۰۹۱۲۳۴۵۶۷۸۹") },
+                        label = { Text("شماره موبایل یا ایمیل *") },
+                        placeholder = { Text("۰۹۱۲۳۴۵۶۷۸۹") },
                         leadingIcon = {
                             Icon(Icons.Outlined.PhoneAndroid, contentDescription = null)
                         },
@@ -236,7 +213,7 @@ fun AuthScreen(
                     OutlinedTextField(
                         value = uiState.password,
                         onValueChange = viewModel::onPasswordChange,
-                        label = { Text("رمز عبور") },
+                        label = { Text("رمز عبور *") },
                         leadingIcon = {
                             Icon(Icons.Outlined.Lock, contentDescription = null)
                         },
@@ -276,37 +253,26 @@ fun AuthScreen(
                         enabled = !uiState.isLoading,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .height(50.dp)
                             .testTag("auth_submit_button"),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue)
                     ) {
                         Text(
-                            text = if (uiState.isRegisterMode) "ایجاد حساب و ورود" else "ورود به پنل فروش",
+                            text = if (uiState.isRegisterMode) "ثبت‌نام و ایجاد پنل" else "ورود به پنل فروش",
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
 
-                    OutlinedButton(
-                        onClick = viewModel::loginWithDemoAccount,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("auth_demo_login_button"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("ورود سریع با حساب آزمایشی فروشگاه پارس‌تک")
+                    if (uiState.isRegisterMode) {
+                        Text(
+                            text = "پس از ثبت‌نام می‌توانید لوگو، مهر و امضای فروشنده خود را در پنل فروشگاه ذخیره کنید.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-
-                    Text(
-                        text = "نسخه اولیه با داده‌های آزمایشی محلی اجرا می‌شود و برای اتصال به Firebase Auth آماده است.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }

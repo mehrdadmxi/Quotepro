@@ -21,9 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,20 +48,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.print.AndroidDocumentPdfExporter
+import com.example.core.util.ShamsiDateUtils
+import com.example.domain.model.Customer
+import com.example.domain.model.DocumentLineItem
+import com.example.domain.model.DocumentStatus
 import com.example.domain.model.DocumentTemplate
-import com.example.domain.model.SubscriptionPlan
-import com.example.domain.model.TemplateTier
+import com.example.domain.model.DocumentType
+import com.example.domain.model.QuoteDocument
 import com.example.ui.components.DocumentRenderPreview
 import com.example.ui.components.QuoteProTopBar
-import com.example.ui.theme.AmberGold
-import com.example.ui.theme.AmberSoft
-import com.example.ui.theme.EmeraldSoft
-import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.viewmodel.DocumentsViewModel
 import kotlinx.coroutines.launch
 
 /**
- * صفحه ۹: انتخاب قالب سند (قالب‌های رایگان و پولی در سبک‌های ساده، رسمی و لوکس).
+ * صفحه ۹: گالری قالب‌های رسمی و تجاری فاکتور و پیش‌فاکتور.
  */
 @Composable
 fun TemplatesScreen(
@@ -78,17 +76,41 @@ fun TemplatesScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    val sampleOrTargetDoc = remember(state.allDocuments, targetDocumentId) {
-        if (targetDocumentId != null) {
+    val targetOrLayoutDoc = remember(state.allDocuments, targetDocumentId, state.storeProfile) {
+        val existing = if (targetDocumentId != null) {
             state.allDocuments.firstOrNull { it.id == targetDocumentId }
         } else {
             state.allDocuments.firstOrNull()
         }
+        existing ?: QuoteDocument(
+            id = "layout_preview",
+            documentNumber = ShamsiDateUtils.toPersianDigits("QP-${ShamsiDateUtils.today().year}-1001"),
+            type = DocumentType.PROFORMA,
+            status = DocumentStatus.DRAFT,
+            customer = Customer(
+                id = "c_preview",
+                fullName = "نام مشتری / خریدار",
+                phone = "۰۹۱۲۰۰۰۰۰۰۰"
+            ),
+            issueDateShamsi = ShamsiDateUtils.today(),
+            validityDays = state.storeProfile.defaultValidityDays,
+            items = listOf(
+                DocumentLineItem(
+                    id = "li_preview_1",
+                    title = "شرح کالا یا خدمت اول",
+                    unit = "عدد",
+                    quantity = 1.0,
+                    unitPrice = 1_000_000L
+                )
+            ),
+            taxPercent = state.storeProfile.defaultTaxPercent,
+            notes = ""
+        )
     }
 
-    var previewTemplate by remember(state.templates, sampleOrTargetDoc) {
+    var previewTemplate by remember(state.templates, targetOrLayoutDoc) {
         mutableStateOf(
-            state.templates.firstOrNull { it.id == sampleOrTargetDoc?.templateId }
+            state.templates.firstOrNull { it.id == targetOrLayoutDoc.templateId }
                 ?: state.templates.first()
         )
     }
@@ -103,10 +125,10 @@ fun TemplatesScreen(
         modifier = modifier,
         topBar = {
             QuoteProTopBar(
-                title = "انتخاب قالب سند",
-                subtitle = if (targetDocumentId != null) "اعمال قالب روی سند انتخاب‌شده" else "گالری قالب‌های ساده، رسمی و لوکس",
+                title = "قالب‌های فاکتور",
+                subtitle = if (targetDocumentId != null) "اعمال قالب روی سند" else "انتخاب و بررسی قالب‌های رسمی و تشریفاتی",
                 onBackClick = onBackClick,
-                useNavyStyle = true
+                useNavyStyle = false
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -116,94 +138,77 @@ fun TemplatesScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Text(
-                    text = "قالب مورد نظر را برای مشاهده پیش‌نمایش زنده انتخاب کنید:",
+                    text = "قالب مورد نظر را انتخاب کنید:",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
             }
 
             items(state.templates, key = { it.id }) { template ->
-                val isSelected = previewTemplate.id == template.id
-                val isLocked = template.tier == TemplateTier.PAID &&
-                    state.subscriptionState.activePlan == SubscriptionPlan.FREE
-
                 TemplateSelectionCard(
                     template = template,
-                    isSelected = isSelected,
-                    isLocked = isLocked,
+                    isSelected = previewTemplate.id == template.id,
                     onClick = { previewTemplate = template }
                 )
             }
 
             if (targetDocumentId != null) {
                 item {
-                    val isLocked = previewTemplate.tier == TemplateTier.PAID &&
-                        state.subscriptionState.activePlan == SubscriptionPlan.FREE
                     Button(
-                        onClick = {
-                            if (isLocked) {
-                                onUpgradeSubscriptionClick()
-                            } else {
-                                viewModel.applyTemplateToDocument(targetDocumentId, previewTemplate)
-                            }
-                        },
+                        onClick = { viewModel.applyTemplateToDocument(targetDocumentId, previewTemplate) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .height(50.dp)
                             .testTag("templates_apply_button"),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text(
-                            text = if (isLocked) "ارتقای اشتراک برای استفاده از این قالب" else "اعمال قالب «${previewTemplate.nameFa}» روی سند"
-                        )
+                        Text("اعمال قالب «${previewTemplate.nameFa}» روی سند")
                     }
                 }
             }
 
-            if (sampleOrTargetDoc != null) {
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "پیش‌نمایش زنده با قالب «${previewTemplate.nameFa}»",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                AndroidDocumentPdfExporter.exportDocumentToPdf(
-                                    context = context,
-                                    document = sampleOrTargetDoc,
-                                    store = state.storeProfile,
-                                    template = previewTemplate,
-                                    onError = { err ->
-                                        coroutineScope.launch { snackbarHostState.showSnackbar(err) }
-                                    }
-                                )
-                            },
-                            modifier = Modifier.testTag("templates_export_pdf_button")
-                        ) {
-                            Icon(Icons.Outlined.PictureAsPdf, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("خروجی PDF")
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    DocumentRenderPreview(
-                        document = sampleOrTargetDoc,
-                        store = state.storeProfile,
-                        template = previewTemplate
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "نمایش ساختار قالب «${previewTemplate.nameFa}»",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
                     )
+                    OutlinedButton(
+                        onClick = {
+                            AndroidDocumentPdfExporter.exportDocumentToPdf(
+                                context = context,
+                                document = targetOrLayoutDoc,
+                                store = state.storeProfile,
+                                template = previewTemplate,
+                                onError = { err ->
+                                    coroutineScope.launch { snackbarHostState.showSnackbar(err) }
+                                }
+                            )
+                        },
+                        modifier = Modifier.testTag("templates_export_pdf_button")
+                    ) {
+                        Icon(Icons.Outlined.PictureAsPdf, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("خروجی PDF")
+                    }
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                DocumentRenderPreview(
+                    document = targetOrLayoutDoc,
+                    store = state.storeProfile,
+                    template = previewTemplate
+                )
             }
         }
     }
@@ -213,7 +218,6 @@ fun TemplatesScreen(
 private fun TemplateSelectionCard(
     template: DocumentTemplate,
     isSelected: Boolean,
-    isLocked: Boolean,
     onClick: () -> Unit
 ) {
     val primaryColor = Color(template.primaryHex)
@@ -222,10 +226,10 @@ private fun TemplateSelectionCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("template_card_${template.id}"),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = if (isSelected) 2.dp else 1.dp,
@@ -238,10 +242,9 @@ private fun TemplateSelectionCard(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // نشانگر رنگی قالب
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(46.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(primaryColor),
                 contentAlignment = Alignment.BottomEnd
@@ -249,7 +252,7 @@ private fun TemplateSelectionCard(
                 Box(
                     modifier = Modifier
                         .padding(6.dp)
-                        .size(16.dp)
+                        .size(14.dp)
                         .clip(CircleShape)
                         .background(accentColor)
                 )
@@ -280,30 +283,6 @@ private fun TemplateSelectionCard(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (template.tier == TemplateTier.FREE) EmeraldSoft else AmberSoft
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            if (template.tier == TemplateTier.PAID) {
-                                Icon(
-                                    imageVector = Icons.Outlined.WorkspacePremium,
-                                    contentDescription = null,
-                                    tint = AmberGold,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
-                            Text(
-                                text = template.tier.labelFa,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (template.tier == TemplateTier.FREE) EmeraldSuccess else AmberGold
-                            )
-                        }
-                    }
                 }
                 Text(
                     text = template.descriptionFa,
@@ -314,13 +293,7 @@ private fun TemplateSelectionCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            if (isLocked) {
-                Icon(
-                    imageVector = Icons.Outlined.Lock,
-                    contentDescription = "نیازمند اشتراک حرفه‌ای",
-                    tint = AmberGold
-                )
-            } else if (isSelected) {
+            if (isSelected) {
                 Icon(
                     imageVector = Icons.Outlined.CheckCircle,
                     contentDescription = "انتخاب‌شده",

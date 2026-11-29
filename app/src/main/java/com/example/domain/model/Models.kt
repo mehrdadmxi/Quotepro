@@ -18,22 +18,27 @@ data class UserSession(
  * اطلاعات کامل فروشگاه یا کسب‌وکار صادرکننده سند.
  */
 data class StoreProfile(
-    val storeName: String,
-    val ownerName: String,
-    val phone: String,
-    val mobile: String,
-    val economicCode: String,
-    val nationalId: String,
-    val postalCode: String,
-    val address: String,
+    val storeName: String = "",
+    val guildName: String = "",
+    val ownerName: String = "",
+    val phone: String = "",
+    val mobile: String = "",
+    val economicCode: String = "",
+    val nationalId: String = "",
+    val postalCode: String = "",
+    val address: String = "",
     val logoUri: String? = null,
-    val useSampleLogo: Boolean = true,
     val stampUri: String? = null,
-    val useBuiltInStamp: Boolean = true,
+    val useBuiltInStamp: Boolean = false,
+    val sellerSignatureUri: String? = null,
+    val sellerSignatureStrokes: List<SignatureStroke> = emptyList(),
     val defaultTaxPercent: Double = 9.0,
     val defaultValidityDays: Int = 7,
-    val defaultNotes: String = "اعتبار قیمت‌های درج‌شده تا پایان مهلت پیش‌فاکتور بوده و تسویه پس از تأیید نهایی انجام می‌شود."
-)
+    val defaultNotes: String = ""
+) {
+    val hasSellerSignature: Boolean
+        get() = !sellerSignatureUri.isNullOrBlank() || sellerSignatureStrokes.isNotEmpty()
+}
 
 /**
  * اطلاعات مشتری یا شرکت خریدار.

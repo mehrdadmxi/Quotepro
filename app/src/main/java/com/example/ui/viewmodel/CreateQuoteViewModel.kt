@@ -16,9 +16,7 @@ import com.example.domain.model.DocumentType
 import com.example.domain.model.QuoteDocument
 import com.example.domain.model.SignatureStroke
 import com.example.domain.model.StoreProfile
-import com.example.domain.model.SubscriptionPlan
 import com.example.domain.model.SubscriptionState
-import com.example.domain.model.TemplateTier
 import com.example.domain.repository.CatalogRepository
 import com.example.domain.repository.CustomerRepository
 import com.example.domain.repository.DocumentRepository
@@ -42,6 +40,10 @@ data class CreateQuoteDraft(
     val documentNumber: String,
     val type: DocumentType = DocumentType.PROFORMA,
     val selectedCustomer: Customer? = null,
+    val customerNameInput: String = "",
+    val customerCompanyInput: String = "",
+    val customerPhoneInput: String = "",
+    val customerAddressInput: String = "",
     val issueDateShamsi: ShamsiDateUtils.ShamsiDate = ShamsiDateUtils.today(),
     val validityDays: Int = 7,
     val items: List<DocumentLineItem> = emptyList(),
@@ -49,12 +51,28 @@ data class CreateQuoteDraft(
     val taxPercentInput: String = "9",
     val extraFeeInput: String = "",
     val notes: String = "",
-    val selectedTemplateId: String = "tpl_simple",
+    val selectedTemplateId: String = "tpl_formal",
     val includeLogo: Boolean = true,
     val includeStamp: Boolean = true,
     val signatureStrokes: List<SignatureStroke> = emptyList(),
     val signerName: String = ""
 ) {
+    fun resolvedCustomer(): Customer? {
+        val name = customerNameInput.trim()
+        val selected = selectedCustomer
+        return when {
+            name.isNotBlank() -> Customer(
+                id = selected?.id ?: "cust_manual",
+                fullName = name,
+                companyName = customerCompanyInput.trim(),
+                phone = customerPhoneInput.trim(),
+                nationalOrEconomicCode = selected?.nationalOrEconomicCode.orEmpty(),
+                address = customerAddressInput.trim(),
+                notes = selected?.notes.orEmpty()
+            )
+            else -> selected
+        }
+    }
     val invoiceDiscount: Long
         get() = ShamsiDateUtils.toEnglishDigits(invoiceDiscountInput).filter { it.isDigit() }.toLongOrNull() ?: 0L
 
@@ -105,7 +123,6 @@ class CreateQuoteViewModel(
     private val draftState = MutableStateFlow(
         CreateQuoteDraft(
             documentNumber = documentRepository.nextDocumentNumber(),
-            selectedCustomer = customerRepository.customers.value.firstOrNull(),
             validityDays = initialStore.defaultValidityDays,
             taxPercentInput = initialStore.defaultTaxPercent.let {
                 if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
@@ -163,7 +180,32 @@ class CreateQuoteViewModel(
     }
 
     fun selectCustomer(customer: Customer) {
-        draftState.update { it.copy(selectedCustomer = customer) }
+        draftState.update {
+            it.copy(
+                selectedCustomer = customer,
+                customerNameInput = customer.fullName,
+                customerCompanyInput = customer.companyName,
+                customerPhoneInput = customer.phone,
+                customerAddressInput = customer.address
+            )
+        }
+    }
+
+    fun updateManualCustomer(
+        name: String? = null,
+        company: String? = null,
+        phone: String? = null,
+        address: String? = null
+    ) {
+        draftState.update {
+            it.copy(
+                selectedCustomer = null,
+                customerNameInput = name ?: it.customerNameInput,
+                customerCompanyInput = company ?: it.customerCompanyInput,
+                customerPhoneInput = phone ?: it.customerPhoneInput,
+                customerAddressInput = address ?: it.customerAddressInput
+            )
+        }
     }
 
     fun setDocumentNumber(number: String) {
@@ -237,12 +279,23 @@ class CreateQuoteViewModel(
         }
     }
 
-    fun updateLineDetails(lineId: String, unitPrice: Long, lineDiscount: Long) {
+    fun updateLineDetails(
+        lineId: String,
+        unitPrice: Long,
+        lineDiscount: Long,
+        title: String? = null,
+        unit: String? = null
+    ) {
         draftState.update { current ->
             current.copy(
                 items = current.items.map {
                     if (it.id == lineId) {
-                        it.copy(unitPrice = unitPrice.coerceAtLeast(0L), lineDiscount = lineDiscount.coerceAtLeast(0L))
+                        it.copy(
+                            title = title?.trim()?.ifBlank { it.title } ?: it.title,
+                            unit = unit?.trim()?.ifBlank { it.unit } ?: it.unit,
+                            unitPrice = unitPrice.coerceAtLeast(0L),
+                            lineDiscount = lineDiscount.coerceAtLeast(0L)
+                        )
                     } else {
                         it
                     }
@@ -274,17 +327,6 @@ class CreateQuoteViewModel(
     }
 
     fun selectTemplate(template: DocumentTemplate) {
-        val currentPlan = uiState.value.subscriptionState.activePlan
-        if (template.tier == TemplateTier.PAID && currentPlan == SubscriptionPlan.FREE) {
-            viewModelScope.launch {
-                _events.emit(
-                    CreateQuoteEvent.ShowMessage(
-                        "قالب «${template.nameFa}» مخصوص اشتراک حرفه‌ای است. می‌توانید آن را در بخش قالب‌ها بررسی یا اشتراک را فعال کنید."
-                    )
-                )
-            }
-            return
-        }
         draftState.update { it.copy(selectedTemplateId = template.id) }
     }
 
@@ -302,7 +344,7 @@ class CreateQuoteViewModel(
 
     fun buildPreviewDocument(): QuoteDocument? {
         val draft = draftState.value
-        val customer = draft.selectedCustomer ?: return null
+        val customer = draft.resolvedCustomer() ?: return null
         return QuoteDocument(
             id = "preview",
             documentNumber = draft.documentNumber,
@@ -327,10 +369,10 @@ class CreateQuoteViewModel(
 
     fun saveDocument(finalize: Boolean) {
         val draft = draftState.value
-        val customer = draft.selectedCustomer
+        val customer = draft.resolvedCustomer()
         if (customer == null) {
             viewModelScope.launch {
-                _events.emit(CreateQuoteEvent.ShowMessage("لطفاً ابتدا یک مشتری انتخاب کنید."))
+                _events.emit(CreateQuoteEvent.ShowMessage("لطفاً نام مشتری را وارد یا از فهرست انتخاب کنید."))
             }
             return
         }
@@ -386,7 +428,6 @@ class CreateQuoteViewModel(
         val store = storeRepository.storeProfile.value
         draftState.value = CreateQuoteDraft(
             documentNumber = documentRepository.nextDocumentNumber(),
-            selectedCustomer = customerRepository.customers.value.firstOrNull(),
             validityDays = store.defaultValidityDays,
             taxPercentInput = store.defaultTaxPercent.let {
                 if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()

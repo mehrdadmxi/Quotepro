@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Group
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -43,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -53,20 +50,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.util.ShamsiDateUtils
 import com.example.domain.model.QuoteDocument
-import com.example.domain.model.SubscriptionPlan
 import com.example.ui.components.DocumentStatusBadge
 import com.example.ui.components.DocumentTypeChip
 import com.example.ui.components.KpiStatCard
 import com.example.ui.components.StoreLogoView
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.RoyalBlue
 import com.example.ui.viewmodel.DashboardViewModel
 
 /**
- * صفحه ۲: داشبورد مدیریت فروش و پیش‌فاکتورها.
+ * صفحه ۲: داشبورد ساده و کاربردی مدیریت فروش و اسناد.
  */
 @Composable
 fun DashboardScreen(
@@ -88,141 +83,81 @@ fun DashboardScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // کارت هدر فروشگاه و وضعیت سهمیه روزانه
+        // کارت ساده و تمیز مشخصات فروشگاه و صنف
         item {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                color = NavyPrimary
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onStoreProfileClick),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(NavyPrimary, NavyDeep)
-                            )
-                        )
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable(onClick = onStoreProfileClick)
-                        ) {
-                            StoreLogoView(store = state.storeProfile, size = 50.dp)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
+                        StoreLogoView(store = state.storeProfile, size = 50.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = state.storeProfile.storeName.ifBlank { "پنل فروشگاه شما" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (state.storeProfile.guildName.isNotBlank()) {
                                 Text(
-                                    text = state.storeProfile.storeName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "امروز ${state.todayShamsiFormatted}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.78f)
+                                    text = "صنف: ${state.storeProfile.guildName}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.14f),
-                            modifier = Modifier.clickable(onClick = onSubscriptionClick)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.WorkspacePremium,
-                                    contentDescription = "وضعیت اشتراک",
-                                    tint = Color(0xFFFBBF24),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = state.subscriptionState.activePlan.titleFa,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White
-                                )
-                            }
+                            Text(
+                                text = "امروز ${state.todayShamsiFormatted}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
 
-                    // نوار سهمیه روزانه رایگان یا نامحدود
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color.White.copy(alpha = 0.1f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onSubscriptionClick)
-                    ) {
-                        val quotaText = if (state.subscriptionState.activePlan == SubscriptionPlan.FREE) {
-                            val rem = ShamsiDateUtils.toPersianDigits(
-                                state.subscriptionState.remainingDailyQuota.toString()
-                            )
-                            "سهمیه نهایی‌سازی رایگان امروز: $rem از ۱ سند باقیمانده"
-                        } else {
-                            "نهایی‌سازی اسناد در اشتراک شما نامحدود است"
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = quotaText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.92f)
-                            )
-                            Text(
-                                text = "مدیریت اشتراک",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF93C5FD),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    TextButton(onClick = onStoreProfileClick) {
+                        Text("ویرایش پنل")
                     }
                 }
             }
         }
 
-        // دکمه بزرگ ایجاد پیش‌فاکتور جدید
+        // دکمه اصلی ایجاد پیش‌فاکتور جدید
         item {
             Button(
                 onClick = onCreateQuoteClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(60.dp)
+                    .height(56.dp)
                     .testTag("dashboard_create_quote_button"),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue)
             ) {
                 Icon(
                     imageVector = Icons.Filled.AddCircle,
                     contentDescription = null,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "ایجاد پیش‌فاکتور جدید",
+                    text = "ایجاد پیش‌فاکتور یا فاکتور جدید",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -286,16 +221,16 @@ fun DashboardScreen(
                 ) {
                     item {
                         QuickAccessChip(
-                            title = "اطلاعات فروشگاه",
-                            subtitle = "لوگو و مهر",
+                            title = "پنل فروشگاه",
+                            subtitle = "صنف، لوگو، مهر، امضا",
                             icon = Icons.Outlined.Storefront,
                             onClick = onStoreProfileClick
                         )
                     }
                     item {
                         QuickAccessChip(
-                            title = "قالب‌های سند",
-                            subtitle = "ساده، رسمی، لوکس",
+                            title = "قالب‌های فاکتور",
+                            subtitle = "رسمی و تشریفاتی",
                             icon = Icons.Outlined.Palette,
                             onClick = onTemplatesClick
                         )
@@ -311,17 +246,9 @@ fun DashboardScreen(
                     item {
                         QuickAccessChip(
                             title = "کالا و خدمات",
-                            subtitle = "قیمت‌گذاری",
+                            subtitle = "فهرست قیمت‌ها",
                             icon = Icons.Outlined.Inventory2,
                             onClick = onCatalogClick
-                        )
-                    }
-                    item {
-                        QuickAccessChip(
-                            title = "اشتراک و سهمیه",
-                            subtitle = "پلن‌های QuotePro",
-                            icon = Icons.Outlined.AutoAwesome,
-                            onClick = onSubscriptionClick
                         )
                     }
                 }
@@ -346,12 +273,40 @@ fun DashboardScreen(
             }
         }
 
-        // فهرست آخرین اسناد
-        items(state.recentDocuments, key = { it.id }) { doc ->
-            DashboardDocumentCard(
-                document = doc,
-                onClick = { onDocumentClick(doc.id) }
-            )
+        if (state.recentDocuments.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "هنوز سندی ثبت نکرده‌اید",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "ابتدا در «پنل فروشگاه» لوگو، مهر و امضای خود را ذخیره کنید یا اولین پیش‌فاکتور را بسازید.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            items(state.recentDocuments, key = { it.id }) { doc ->
+                DashboardDocumentCard(
+                    document = doc,
+                    onClick = { onDocumentClick(doc.id) }
+                )
+            }
         }
 
         item { Spacer(modifier = Modifier.height(12.dp)) }
@@ -367,31 +322,23 @@ private fun QuickAccessChip(
 ) {
     Surface(
         modifier = Modifier
-            .width(138.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .width(144.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
@@ -418,10 +365,10 @@ private fun DashboardDocumentCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .testTag("dashboard_doc_card_${document.id}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {

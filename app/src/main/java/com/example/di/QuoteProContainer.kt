@@ -1,5 +1,7 @@
 package com.example.di
 
+import android.content.Context
+import com.example.data.local.LocalAccountStorage
 import com.example.data.mock.MockAuthRepository
 import com.example.data.mock.MockCatalogRepository
 import com.example.data.mock.MockCustomerRepository
@@ -9,6 +11,7 @@ import com.example.data.mock.MockSubscriptionRepository
 import com.example.data.mock.PendingOnlineVerificationService
 import com.example.data.mock.PendingPaymentGatewayService
 import com.example.data.mock.PendingPdfExportService
+import com.example.data.mock.WorkspaceCoordinator
 import com.example.data.remote.XingchiGptQuoteService
 import com.example.domain.repository.AuthRepository
 import com.example.domain.repository.CatalogRepository
@@ -21,16 +24,27 @@ import com.example.domain.repository.StoreRepository
 import com.example.domain.repository.SubscriptionRepository
 
 /**
- * کانتینر مرکزی وابستگی‌های QuotePro.
- * طراحی شده به صورت ماژولار تا در آینده به سادگی با Hilt و پیاده‌سازی‌های Firebase جایگزین شود.
+ * کانتینر مرکزی وابستگی‌های QuotePro با پشتیبانی ذخیره‌سازی واقعی محلی.
  */
 object QuoteProContainer {
-    val authRepository: AuthRepository by lazy { MockAuthRepository() }
-    val storeRepository: StoreRepository by lazy { MockStoreRepository() }
-    val customerRepository: CustomerRepository by lazy { MockCustomerRepository() }
-    val catalogRepository: CatalogRepository by lazy { MockCatalogRepository() }
-    val documentRepository: DocumentRepository by lazy { MockDocumentRepository() }
-    val subscriptionRepository: SubscriptionRepository by lazy { MockSubscriptionRepository() }
+    private var coordinatorInstance: WorkspaceCoordinator? = null
+
+    @Synchronized
+    fun init(context: Context) {
+        if (coordinatorInstance == null) {
+            coordinatorInstance = WorkspaceCoordinator(LocalAccountStorage(context.applicationContext))
+        }
+    }
+
+    private val coordinator: WorkspaceCoordinator
+        get() = coordinatorInstance ?: WorkspaceCoordinator().also { coordinatorInstance = it }
+
+    val authRepository: AuthRepository by lazy { MockAuthRepository(coordinator) }
+    val storeRepository: StoreRepository by lazy { MockStoreRepository(coordinator) }
+    val customerRepository: CustomerRepository by lazy { MockCustomerRepository(coordinator) }
+    val catalogRepository: CatalogRepository by lazy { MockCatalogRepository(coordinator) }
+    val documentRepository: DocumentRepository by lazy { MockDocumentRepository(coordinator) }
+    val subscriptionRepository: SubscriptionRepository by lazy { MockSubscriptionRepository(coordinator) }
 
     val pdfExportService: PdfExportService by lazy { PendingPdfExportService() }
     val onlineVerificationLinkService: OnlineVerificationLinkService by lazy { PendingOnlineVerificationService() }

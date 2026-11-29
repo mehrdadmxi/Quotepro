@@ -13,8 +13,10 @@ import com.example.R
 import com.example.core.util.ShamsiDateUtils
 import com.example.domain.model.DocumentTemplate
 import com.example.domain.model.QuoteDocument
+import com.example.domain.model.SignatureStroke
 import com.example.domain.model.StoreProfile
 import com.example.domain.model.TemplateCategory
+import java.io.File
 import java.util.Locale
 
 /**
@@ -22,7 +24,6 @@ import java.util.Locale
  */
 object AndroidDocumentPdfExporter {
 
-    // نگه‌داری ارجاع موقت به WebView تا زمان اتمام رندر و تحویل به PrintManager
     private var activePrintWebView: WebView? = null
     private var cachedFontDataUri: String? = null
 
@@ -43,12 +44,9 @@ object AndroidDocumentPdfExporter {
                 }
 
                 val fontUri = getOrLoadVazirmatnDataUri(context)
-                val logoUri = if (document.includeLogo) resolveLogoDataUri(context, store) else null
-                val stampUri = if (document.includeStamp && !store.stampUri.isNullOrBlank()) {
-                    readUriAsDataUri(context, store.stampUri)
-                } else {
-                    null
-                }
+                val logoUri = if (document.includeLogo) resolveUriDataUri(context, store.logoUri) else null
+                val stampUri = if (document.includeStamp) resolveUriDataUri(context, store.stampUri) else null
+                val sellerSigUri = resolveUriDataUri(context, store.sellerSignatureUri)
 
                 val html = buildDocumentHtml(
                     document = document,
@@ -56,7 +54,8 @@ object AndroidDocumentPdfExporter {
                     template = template,
                     fontDataUri = fontUri,
                     logoDataUri = logoUri,
-                    stampDataUri = stampUri
+                    stampDataUri = stampUri,
+                    sellerSignatureDataUri = sellerSigUri
                 )
 
                 val webView = WebView(context).apply {
@@ -98,7 +97,7 @@ object AndroidDocumentPdfExporter {
     }
 
     /**
-     * تولید HTML استاندارد راست‌به‌چپ فارسی با CSS تخصصی چاپ (@page و @media print) قابل استفاده در پیش‌نمایش و تست واحد.
+     * تولید HTML رسمی راست‌به‌چپ فارسی با CSS تخصصی چاپ (@page و @media print).
      */
     fun buildDocumentHtml(
         document: QuoteDocument,
@@ -106,19 +105,21 @@ object AndroidDocumentPdfExporter {
         template: DocumentTemplate,
         fontDataUri: String? = null,
         logoDataUri: String? = null,
-        stampDataUri: String? = null
+        stampDataUri: String? = null,
+        sellerSignatureDataUri: String? = null
     ): String {
         val primaryCss = toCssHex(template.primaryHex)
         val accentCss = toCssHex(template.accentHex)
         val isLuxury = template.category == TemplateCategory.LUXURY
+        val isFormal = template.category == TemplateCategory.FORMAL || isLuxury
         val totals = document.totals
 
         val headerBg = if (template.isDarkHeader) {
-            "background: linear-gradient(90deg, $primaryCss, #16365D); color: #ffffff;"
+            "background: $primaryCss; color: #ffffff;"
         } else {
-            "background: linear-gradient(90deg, ${accentCss}55, #ffffff); color: #0f172a;"
+            "background: linear-gradient(90deg, ${accentCss}66, #ffffff); color: #0f172a;"
         }
-        val headerSubColor = if (template.isDarkHeader) "rgba(255,255,255,0.84)" else "#475569"
+        val headerSubColor = if (template.isDarkHeader) "rgba(255,255,255,0.85)" else "#475569"
         val badgeBg = if (template.isDarkHeader) accentCss else primaryCss
         val badgeFg = if (isLuxury && template.isDarkHeader) "#0f172a" else "#ffffff"
 
@@ -135,16 +136,17 @@ object AndroidDocumentPdfExporter {
             ""
         }
 
+        val monogram = store.storeName.trim().take(2).ifBlank { "ف" }
         val logoHtml = when {
             !document.includeLogo -> ""
             !logoDataUri.isNullOrBlank() ->
                 """<img src="$logoDataUri" alt="لوگوی فروشگاه" class="store-logo" />"""
             else ->
-                """<div class="store-logo-fallback">${escapeHtml(store.storeName.take(2))}</div>"""
+                """<div class="store-logo-fallback">${escapeHtml(monogram)}</div>"""
         }
 
         val rowsHtml = if (document.items.isEmpty()) {
-            """<tr><td colspan="4" class="empty-cell">آیتمی ثبت نشده است</td></tr>"""
+            """<tr><td colspan="6" class="empty-cell">آیتمی ثبت نشده است</td></tr>"""
         } else {
             document.items.mapIndexed { index, item ->
                 val qtyStr = if (item.quantity % 1.0 == 0.0) {
@@ -152,16 +154,13 @@ object AndroidDocumentPdfExporter {
                 } else {
                     item.quantity.toString()
                 }
-                val discountNote = if (item.lineDiscount > 0L) {
-                    """<div class="line-discount">تخفیف ردیف: ${escapeHtml(ShamsiDateUtils.formatToman(item.lineDiscount))}</div>"""
-                } else {
-                    ""
-                }
                 """
                 <tr>
-                  <td>${escapeHtml(ShamsiDateUtils.toPersianDigits((index + 1).toString()))}. ${escapeHtml(item.title)}$discountNote</td>
+                  <td class="center">${escapeHtml(ShamsiDateUtils.toPersianDigits((index + 1).toString()))}</td>
+                  <td>${escapeHtml(item.title)}</td>
                   <td class="center">${escapeHtml(ShamsiDateUtils.toPersianDigits(qtyStr))} ${escapeHtml(item.unit)}</td>
                   <td class="num">${escapeHtml(ShamsiDateUtils.formatToman(item.unitPrice, includeUnit = false))}</td>
+                  <td class="num" style="color:#059669;">${if (item.lineDiscount > 0L) escapeHtml(ShamsiDateUtils.formatToman(item.lineDiscount, includeUnit = false)) else "۰"}</td>
                   <td class="num bold">${escapeHtml(ShamsiDateUtils.formatToman(item.lineTotal, includeUnit = false))}</td>
                 </tr>
                 """.trimIndent()
@@ -169,20 +168,32 @@ object AndroidDocumentPdfExporter {
         }
 
         val stampHtml = when {
-            !document.includeStamp ->
-                """<div class="placeholder-box">بدون مهر</div>"""
+            !document.includeStamp -> ""
             !stampDataUri.isNullOrBlank() ->
                 """<img src="$stampDataUri" alt="مهر فروشگاه" class="stamp-img" />"""
-            store.useBuiltInStamp ->
-                buildBuiltInStampSvg(store.storeName)
-            else ->
-                """<div class="placeholder-box">محل مهر</div>"""
+            store.useBuiltInStamp && store.storeName.isNotBlank() ->
+                buildBuiltInStampSvg(store.storeName, store.guildName)
+            else -> ""
         }
 
-        val signatureHtml = if (document.hasSignature) {
-            buildSignatureSvg(document, primaryCss)
+        val sellerSigHtml = when {
+            !sellerSignatureDataUri.isNullOrBlank() ->
+                """<img src="$sellerSignatureDataUri" alt="امضای فروشنده" class="seller-sig-img" />"""
+            store.sellerSignatureStrokes.isNotEmpty() ->
+                buildStrokesSvg(store.sellerSignatureStrokes, primaryCss, width = 150, height = 74)
+            else -> ""
+        }
+
+        val sellerVisualContent = if (stampHtml.isBlank() && sellerSigHtml.isBlank()) {
+            """<div class="placeholder-box">${if (document.includeStamp) "محل مهر و امضای فروشنده" else "امضای فروشنده"}</div>"""
         } else {
-            """<div class="placeholder-box">محل امضای مشتری</div>"""
+            """<div class="seller-visual-row">$stampHtml$sellerSigHtml</div>"""
+        }
+
+        val buyerSignatureHtml = if (document.hasSignature) {
+            buildStrokesSvg(document.signatureStrokes, primaryCss, width = 180, height = 80)
+        } else {
+            """<div class="placeholder-box">محل مهر و امضای خریدار</div>"""
         }
 
         val taxPctText = ShamsiDateUtils.toPersianDigits(
@@ -196,6 +207,11 @@ object AndroidDocumentPdfExporter {
             document.customer.fullName
         }
 
+        val contactSummary = listOfNotNull(
+            store.phone.takeIf { it.isNotBlank() }?.let { "تلفن: ${ShamsiDateUtils.toPersianDigits(it)}" },
+            store.mobile.takeIf { it.isNotBlank() }?.let { "همراه: ${ShamsiDateUtils.toPersianDigits(it)}" }
+        ).joinToString(" | ")
+
         return """
         <!DOCTYPE html>
         <html lang="fa" dir="rtl">
@@ -207,7 +223,7 @@ object AndroidDocumentPdfExporter {
             $fontFaceCss
             @page {
               size: A4 portrait;
-              margin: 12mm;
+              margin: 10mm;
             }
             * {
               box-sizing: border-box;
@@ -221,25 +237,30 @@ object AndroidDocumentPdfExporter {
               background: #ffffff;
               color: #0f172a;
               direction: rtl;
-              line-height: 1.65;
-              font-size: 13px;
+              line-height: 1.6;
+              font-size: 12.5px;
             }
             .doc-sheet {
               width: 100%;
-              border: ${if (isLuxury) "1.8px solid $accentCss" else "1px solid #dce3ee"};
-              border-radius: 14px;
+              border: ${if (isFormal) "1.8px solid " + (if (isLuxury) accentCss else primaryCss) else "1px solid #cbd5e1"};
+              border-radius: 12px;
               overflow: hidden;
               background: #ffffff;
             }
+            .top-accent-bar {
+              height: 4px;
+              background: ${if (isLuxury) accentCss else primaryCss};
+            }
             .doc-header {
               $headerBg
-              padding: 16px 20px;
+              padding: 15px 18px;
               display: flex;
               justify-content: space-between;
               align-items: center;
               gap: 12px;
               break-inside: avoid;
               page-break-inside: avoid;
+              border-bottom: ${if (isLuxury) "2px solid $accentCss" else "1px solid #cbd5e1"};
             }
             .brand-row {
               display: flex;
@@ -249,7 +270,7 @@ object AndroidDocumentPdfExporter {
             .store-logo {
               width: 54px;
               height: 54px;
-              border-radius: 12px;
+              border-radius: 10px;
               object-fit: cover;
               background: #ffffff;
               border: 1px solid #e2e8f0;
@@ -257,7 +278,7 @@ object AndroidDocumentPdfExporter {
             .store-logo-fallback {
               width: 54px;
               height: 54px;
-              border-radius: 12px;
+              border-radius: 10px;
               background: #ffffff;
               color: #0f2744;
               font-weight: 800;
@@ -265,10 +286,17 @@ object AndroidDocumentPdfExporter {
               display: flex;
               align-items: center;
               justify-content: center;
+              border: 1px solid #e2e8f0;
             }
             .store-title {
               font-size: 16px;
               font-weight: 800;
+            }
+            .guild-title {
+              font-size: 11.5px;
+              font-weight: 700;
+              color: ${if (template.isDarkHeader && isLuxury) accentCss else headerSubColor};
+              margin-top: 2px;
             }
             .header-meta {
               font-size: 11px;
@@ -278,33 +306,37 @@ object AndroidDocumentPdfExporter {
               display: inline-block;
               background: $badgeBg;
               color: $badgeFg;
-              padding: 3px 10px;
-              border-radius: 8px;
-              font-weight: 700;
+              padding: 4px 12px;
+              border-radius: 6px;
+              font-weight: 800;
               font-size: 12px;
             }
             .doc-number {
               font-weight: 700;
               margin-top: 6px;
-              font-size: 13px;
-            }
-            .luxury-bar {
-              height: 3px;
-              background: $accentCss;
+              font-size: 12.5px;
             }
             .doc-body {
-              padding: 16px 20px;
+              padding: 14px 18px;
               display: flex;
               flex-direction: column;
-              gap: 14px;
+              gap: 12px;
             }
-            .box {
-              background: #f8fafc;
-              border: 1px solid #e2e8f0;
+            .party-box {
+              border: 1px solid #cbd5e1;
               border-radius: 10px;
-              padding: 12px;
+              overflow: hidden;
               break-inside: avoid;
               page-break-inside: avoid;
+            }
+            .seller-row {
+              background: #f8fafc;
+              padding: 9px 12px;
+              border-bottom: 1px solid #cbd5e1;
+            }
+            .buyer-row {
+              background: #ffffff;
+              padding: 9px 12px;
             }
             .row-between {
               display: flex;
@@ -313,14 +345,14 @@ object AndroidDocumentPdfExporter {
               gap: 8px;
             }
             .table-wrap {
-              border: 1px solid #e2e8f0;
+              border: 1px solid #cbd5e1;
               border-radius: 10px;
               overflow: hidden;
             }
             table {
               width: 100%;
               border-collapse: collapse;
-              font-size: 12px;
+              font-size: 11.5px;
             }
             thead {
               background: ${primaryCss}18;
@@ -328,9 +360,16 @@ object AndroidDocumentPdfExporter {
               display: table-header-group;
             }
             th, td {
-              padding: 9px 10px;
-              border-bottom: 1px solid #e2e8f0;
+              padding: 8px 9px;
+              border-bottom: 1px solid #cbd5e1;
+              border-left: 1px solid #e2e8f0;
               text-align: right;
+            }
+            th:last-child, td:last-child {
+              border-left: none;
+            }
+            tbody tr:nth-child(even) {
+              background: #f8fafc;
             }
             tr {
               break-inside: avoid;
@@ -339,20 +378,36 @@ object AndroidDocumentPdfExporter {
             .center { text-align: center; }
             .num { text-align: left; direction: ltr; }
             .bold { font-weight: 700; }
-            .line-discount { font-size: 10.5px; color: #059669; margin-top: 2px; }
-            .empty-cell { text-align: center; color: #94a3b8; padding: 16px; }
+            .empty-cell { text-align: center; color: #94a3b8; padding: 14px; }
+            .totals-box {
+              background: #f8fafc;
+              border: 1px solid #cbd5e1;
+              border-radius: 10px;
+              padding: 11px 14px;
+              break-inside: avoid;
+              page-break-inside: avoid;
+            }
             .totals-divider {
               border: none;
               border-top: 1px solid #cbd5e1;
-              margin: 8px 0;
+              margin: 7px 0;
             }
             .grand-total {
-              font-size: 14.5px;
+              font-size: 14px;
               font-weight: 800;
               color: $primaryCss;
             }
-            .notes {
+            .notes-box {
+              border: 1px solid #e2e8f0;
+              border-radius: 10px;
+              padding: 9px 12px;
               font-size: 11.5px;
+              color: #334155;
+              break-inside: avoid;
+              page-break-inside: avoid;
+            }
+            .notes {
+              font-size: 11px;
               color: #475569;
             }
             .sign-grid {
@@ -363,7 +418,7 @@ object AndroidDocumentPdfExporter {
               page-break-inside: avoid;
             }
             .sign-card {
-              border: 1px solid #e2e8f0;
+              border: 1px solid #cbd5e1;
               border-radius: 10px;
               padding: 10px;
               text-align: center;
@@ -371,8 +426,15 @@ object AndroidDocumentPdfExporter {
             .sign-title {
               font-size: 11px;
               font-weight: 700;
-              color: #475569;
+              color: #334155;
               margin-bottom: 6px;
+            }
+            .seller-visual-row {
+              height: 84px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              gap: 8px;
             }
             .placeholder-box {
               height: 84px;
@@ -383,10 +445,15 @@ object AndroidDocumentPdfExporter {
               font-size: 11px;
             }
             .stamp-img {
-              max-width: 96px;
-              max-height: 84px;
+              max-width: 82px;
+              max-height: 80px;
               object-fit: contain;
               transform: rotate(-6deg);
+            }
+            .seller-sig-img {
+              max-width: 130px;
+              max-height: 76px;
+              object-fit: contain;
             }
             .sign-caption {
               font-size: 11px;
@@ -401,13 +468,14 @@ object AndroidDocumentPdfExporter {
         </head>
         <body>
           <div class="doc-sheet">
+            ${if (isFormal) """<div class="top-accent-bar"></div>""" else ""}
             <div class="doc-header">
               <div class="brand-row">
                 $logoHtml
                 <div>
-                  <div class="store-title">${escapeHtml(store.storeName)}</div>
-                  <div class="header-meta">تلفن: ${escapeHtml(store.phone)} | همراه: ${escapeHtml(store.mobile)}</div>
-                  ${if (store.economicCode.isNotBlank()) """<div class="header-meta">کد اقتصادی: ${escapeHtml(ShamsiDateUtils.toPersianDigits(store.economicCode))}</div>""" else ""}
+                  <div class="store-title">${escapeHtml(store.storeName.ifBlank { "نام فروشگاه" })}</div>
+                  ${if (store.guildName.isNotBlank()) """<div class="guild-title">صنف: ${escapeHtml(store.guildName)}</div>""" else ""}
+                  ${if (contactSummary.isNotBlank()) """<div class="header-meta">${escapeHtml(contactSummary)}</div>""" else ""}
                 </div>
               </div>
               <div style="text-align:left;">
@@ -416,24 +484,34 @@ object AndroidDocumentPdfExporter {
                 <div class="header-meta">تاریخ: ${escapeHtml(document.issueDateShamsi.toNumericString())}</div>
               </div>
             </div>
-            ${if (isLuxury) """<div class="luxury-bar"></div>""" else ""}
             <div class="doc-body">
-              <div class="box">
-                <div class="row-between">
-                  <strong>خریدار: ${escapeHtml(document.customer.displayTitle)}</strong>
-                  <span style="color:$primaryCss;font-weight:700;font-size:12px;">اعتبار تا: ${escapeHtml(document.expiryDateShamsi.toNumericString())}</span>
+              <div class="party-box">
+                <div class="seller-row">
+                  <div class="row-between">
+                    <strong style="color:$primaryCss;">فروشنده: ${escapeHtml(store.storeName.ifBlank { "-" })}</strong>
+                    ${if (store.economicCode.isNotBlank()) """<span class="notes">کد اقتصادی: ${escapeHtml(ShamsiDateUtils.toPersianDigits(store.economicCode))}</span>""" else ""}
+                  </div>
+                  ${if (store.address.isNotBlank()) """<div class="notes" style="margin-top:2px;">نشانی فروشنده: ${escapeHtml(store.address)}</div>""" else ""}
                 </div>
-                <div class="notes" style="margin-top:4px;">تماس: ${escapeHtml(ShamsiDateUtils.toPersianDigits(document.customer.phone))}</div>
-                ${if (document.customer.address.isNotBlank()) """<div class="notes">نشانی: ${escapeHtml(document.customer.address)}</div>""" else ""}
+                <div class="buyer-row">
+                  <div class="row-between">
+                    <strong>خریدار: ${escapeHtml(document.customer.displayTitle)}</strong>
+                    <span style="color:$primaryCss;font-weight:700;font-size:11.5px;">اعتبار تا: ${escapeHtml(document.expiryDateShamsi.toNumericString())}</span>
+                  </div>
+                  ${if (document.customer.phone.isNotBlank()) """<div class="notes" style="margin-top:2px;">شماره تماس: ${escapeHtml(ShamsiDateUtils.toPersianDigits(document.customer.phone))}</div>""" else ""}
+                  ${if (document.customer.address.isNotBlank()) """<div class="notes">نشانی خریدار: ${escapeHtml(document.customer.address)}</div>""" else ""}
+                </div>
               </div>
 
               <div class="table-wrap">
                 <table>
                   <thead>
                     <tr>
+                      <th class="center" style="width:42px;">ردیف</th>
                       <th>شرح کالا / خدمت</th>
                       <th class="center">تعداد</th>
                       <th class="num">فی (تومان)</th>
+                      <th class="num">تخفیف</th>
                       <th class="num">جمع کل</th>
                     </tr>
                   </thead>
@@ -443,7 +521,7 @@ object AndroidDocumentPdfExporter {
                 </table>
               </div>
 
-              <div class="box">
+              <div class="totals-box">
                 <div class="row-between"><span>جمع اقلام:</span><span>${escapeHtml(ShamsiDateUtils.formatToman(totals.subtotalAfterLineDiscounts))}</span></div>
                 ${if (totals.invoiceDiscountAmount > 0L) """<div class="row-between" style="color:#059669;"><span>تخفیف کل سند:</span><span>- ${escapeHtml(ShamsiDateUtils.formatToman(totals.invoiceDiscountAmount))}</span></div>""" else ""}
                 ${if (document.taxPercent > 0.0) """<div class="row-between"><span>مالیات و عوارض ($taxPctText٪):</span><span>${escapeHtml(ShamsiDateUtils.formatToman(totals.taxAmount))}</span></div>""" else ""}
@@ -455,17 +533,17 @@ object AndroidDocumentPdfExporter {
                 </div>
               </div>
 
-              ${if (document.notes.isNotBlank()) """<div class="notes"><strong>توضیحات و شرایط:</strong> ${escapeHtml(document.notes)}</div>""" else ""}
+              ${if (document.notes.isNotBlank()) """<div class="notes-box"><strong style="color:$primaryCss;">توضیحات:</strong> ${escapeHtml(document.notes)}</div>""" else ""}
 
               <div class="sign-grid">
                 <div class="sign-card">
-                  <div class="sign-title">مهر و تأیید فروشنده</div>
-                  $stampHtml
-                  <div class="sign-caption">${escapeHtml(store.ownerName)}</div>
+                  <div class="sign-title">مهر و امضای فروشنده</div>
+                  $sellerVisualContent
+                  <div class="sign-caption">${escapeHtml(store.ownerName.ifBlank { store.storeName })}</div>
                 </div>
                 <div class="sign-card">
-                  <div class="sign-title">امضا و تأیید خریدار</div>
-                  $signatureHtml
+                  <div class="sign-title">مهر و امضای خریدار</div>
+                  $buyerSignatureHtml
                   <div class="sign-caption">${escapeHtml(signerCaption)}</div>
                 </div>
               </div>
@@ -476,21 +554,26 @@ object AndroidDocumentPdfExporter {
         """.trimIndent()
     }
 
-    private fun buildBuiltInStampSvg(storeName: String): String {
+    private fun buildBuiltInStampSvg(storeName: String, guildName: String): String {
         val label = escapeHtml(storeName.take(18))
+        val sub = escapeHtml(guildName.take(16).ifBlank { "مهر معتبر" })
         return """
-        <svg viewBox="0 0 110 110" width="84" height="84" style="transform:rotate(-8deg);display:block;margin:0 auto;">
+        <svg viewBox="0 0 110 110" width="76" height="76" style="transform:rotate(-8deg);display:block;">
           <circle cx="55" cy="55" r="49" fill="none" stroke="#1D4ED8" stroke-width="3" opacity="0.88" />
           <circle cx="55" cy="55" r="42" fill="none" stroke="#1D4ED8" stroke-width="1.3" opacity="0.88" />
-          <text x="55" y="49" text-anchor="middle" fill="#1D4ED8" font-size="9" font-weight="bold">$label</text>
-          <rect x="31" y="58" width="48" height="16" rx="4" fill="none" stroke="#1D4ED8" stroke-width="1" />
-          <text x="55" y="69" text-anchor="middle" fill="#1D4ED8" font-size="8" font-weight="bold">مهر معتبر</text>
+          <text x="55" y="48" text-anchor="middle" fill="#1D4ED8" font-size="9" font-weight="bold">$label</text>
+          <text x="55" y="67" text-anchor="middle" fill="#1D4ED8" font-size="8" font-weight="bold">$sub</text>
         </svg>
         """.trimIndent()
     }
 
-    private fun buildSignatureSvg(document: QuoteDocument, strokeColor: String): String {
-        val paths = document.signatureStrokes.mapNotNull { stroke ->
+    private fun buildStrokesSvg(
+        strokes: List<SignatureStroke>,
+        strokeColor: String,
+        width: Int,
+        height: Int
+    ): String {
+        val paths = strokes.mapNotNull { stroke ->
             if (stroke.points.isEmpty()) return@mapNotNull null
             val d = buildString {
                 stroke.points.forEachIndexed { idx, pt ->
@@ -502,7 +585,7 @@ object AndroidDocumentPdfExporter {
             """<path d="$d" fill="none" stroke="$strokeColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />"""
         }.joinToString("\n")
         return """
-        <svg viewBox="0 0 200 80" width="180" height="84" style="display:block;margin:0 auto;">
+        <svg viewBox="0 0 200 80" width="$width" height="$height" style="display:block;margin:0 auto;">
           $paths
         </svg>
         """.trimIndent()
@@ -539,28 +622,22 @@ object AndroidDocumentPdfExporter {
         }.getOrNull()
     }
 
-    private fun resolveLogoDataUri(context: Context, store: StoreProfile): String? {
-        if (!store.logoUri.isNullOrBlank()) {
-            readUriAsDataUri(context, store.logoUri)?.let { return it }
-        }
-        if (store.useSampleLogo) {
-            return runCatching {
-                context.resources.openRawResource(R.drawable.img_sample_store_logo).use { input ->
-                    val bytes = input.readBytes()
-                    "data:image/jpeg;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}"
-                }
-            }.getOrNull()
-        }
-        return null
-    }
-
-    private fun readUriAsDataUri(context: Context, uriString: String): String? {
+    private fun resolveUriDataUri(context: Context, uriString: String?): String? {
+        if (uriString.isNullOrBlank()) return null
         return runCatching {
-            val uri = Uri.parse(uriString)
-            val mime = context.contentResolver.getType(uri) ?: "image/png"
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                val bytes = input.readBytes()
+            if (uriString.startsWith("file://")) {
+                val file = File(Uri.parse(uriString).path ?: return@runCatching null)
+                if (!file.exists()) return@runCatching null
+                val bytes = file.readBytes()
+                val mime = if (file.extension.equals("png", true)) "image/png" else "image/jpeg"
                 "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}"
+            } else {
+                val uri = Uri.parse(uriString)
+                val mime = context.contentResolver.getType(uri) ?: "image/png"
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    val bytes = input.readBytes()
+                    "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}"
+                }
             }
         }.getOrNull()
     }

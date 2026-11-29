@@ -11,9 +11,7 @@ import com.example.domain.model.DocumentType
 import com.example.domain.model.QuoteDocument
 import com.example.domain.model.SignatureStroke
 import com.example.domain.model.StoreProfile
-import com.example.domain.model.SubscriptionPlan
 import com.example.domain.model.SubscriptionState
-import com.example.domain.model.TemplateTier
 import com.example.domain.repository.DocumentRepository
 import com.example.domain.repository.OnlineVerificationLinkService
 import com.example.domain.repository.PdfExportService
@@ -187,11 +185,6 @@ class DocumentsViewModel(
 
     fun applyTemplateToDocument(documentId: String, template: DocumentTemplate) {
         viewModelScope.launch {
-            val plan = uiState.value.subscriptionState.activePlan
-            if (template.tier == TemplateTier.PAID && plan == SubscriptionPlan.FREE) {
-                _events.emit("قالب «${template.nameFa}» مخصوص اشتراک حرفه‌ای است؛ برای پیش‌نمایش و استفاده کامل اشتراک خود را ارتقا دهید.")
-                return@launch
-            }
             documentRepository.updateTemplate(documentId, template.id)
             _events.emit("قالب «${template.nameFa}» روی سند اعمال شد.")
         }
@@ -209,7 +202,7 @@ class DocumentsViewModel(
             val result = pdfExportService.exportDocumentToPdf(document, uiState.value.storeProfile)
             _events.emit(
                 result.exceptionOrNull()?.message
-                    ?: "موتور PDF فارسی در نسخه آزمایشی متصل نشده است."
+                    ?: "پنجره خروجی PDF و چاپ باز شد."
             )
         }
     }
@@ -219,7 +212,7 @@ class DocumentsViewModel(
             val result = onlineVerificationLinkService.generateVerificationLink(documentId)
             _events.emit(
                 result.exceptionOrNull()?.message
-                    ?: "لینک تأیید آنلاین در نسخه آزمایشی متصل نشده است."
+                    ?: "امکان ساخت لینک تأیید آنلاین در حال حاضر فعال نیست."
             )
         }
     }

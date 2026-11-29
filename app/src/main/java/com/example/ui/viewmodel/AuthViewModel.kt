@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.di.QuoteProContainer
 import com.example.domain.model.UserSession
 import com.example.domain.repository.AuthRepository
-import com.example.domain.repository.StoreRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +18,7 @@ data class AuthUiState(
     val isRegisterMode: Boolean = false,
     val fullName: String = "",
     val storeName: String = "",
+    val guildName: String = "",
     val phoneOrEmail: String = "",
     val password: String = "",
     val isLoading: Boolean = false,
@@ -26,11 +26,10 @@ data class AuthUiState(
 )
 
 /**
- * ViewModel صفحه ورود و ثبت‌نام (AuthScreen).
+ * ViewModel صفحه ورود و ثبت‌نام واقعی کسب‌وکار در QuotePro.
  */
 class AuthViewModel(
-    private val authRepository: AuthRepository = QuoteProContainer.authRepository,
-    private val storeRepository: StoreRepository = QuoteProContainer.storeRepository
+    private val authRepository: AuthRepository = QuoteProContainer.authRepository
 ) : ViewModel() {
 
     val session: StateFlow<UserSession?> = authRepository.session
@@ -44,6 +43,7 @@ class AuthViewModel(
 
     fun onFullNameChange(value: String) = _uiState.update { it.copy(fullName = value, errorMessage = null) }
     fun onStoreNameChange(value: String) = _uiState.update { it.copy(storeName = value, errorMessage = null) }
+    fun onGuildNameChange(value: String) = _uiState.update { it.copy(guildName = value, errorMessage = null) }
     fun onPhoneOrEmailChange(value: String) = _uiState.update { it.copy(phoneOrEmail = value, errorMessage = null) }
     fun onPasswordChange(value: String) = _uiState.update { it.copy(password = value, errorMessage = null) }
 
@@ -52,23 +52,13 @@ class AuthViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             val result = if (current.isRegisterMode) {
-                val reg = authRepository.register(
+                authRepository.register(
                     fullName = current.fullName,
                     storeName = current.storeName,
+                    guildName = current.guildName,
                     phoneOrEmail = current.phoneOrEmail,
                     password = current.password
                 )
-                if (reg.isSuccess) {
-                    val existingStore = storeRepository.storeProfile.value
-                    storeRepository.updateStoreProfile(
-                        existingStore.copy(
-                            storeName = current.storeName.trim(),
-                            ownerName = current.fullName.trim(),
-                            mobile = current.phoneOrEmail.trim()
-                        )
-                    )
-                }
-                reg
             } else {
                 authRepository.signIn(
                     phoneOrEmail = current.phoneOrEmail,
@@ -81,14 +71,6 @@ class AuthViewModel(
                     errorMessage = result.exceptionOrNull()?.message
                 )
             }
-        }
-    }
-
-    fun loginWithDemoAccount() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            authRepository.signInWithDemoAccount()
-            _uiState.update { it.copy(isLoading = false) }
         }
     }
 

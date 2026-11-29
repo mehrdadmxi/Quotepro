@@ -335,17 +335,32 @@ fun CustomLineItemDialog(
 fun EditLineItemDialog(
     lineItem: DocumentLineItem,
     onDismiss: () -> Unit,
-    onSave: (unitPrice: Long, discount: Long) -> Unit
+    onSave: (title: String, unit: String, unitPrice: Long, discount: Long) -> Unit
 ) {
+    var titleText by remember { mutableStateOf(lineItem.title) }
+    var unitText by remember { mutableStateOf(lineItem.unit) }
     var priceText by remember { mutableStateOf(lineItem.unitPrice.toString()) }
     var discountText by remember { mutableStateOf(lineItem.lineDiscount.toString()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ویرایش قیمت و تخفیف ردیف") },
+        title = { Text("ویرایش ردیف کالا / خدمت") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(text = lineItem.title, style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = titleText,
+                    onValueChange = { titleText = it },
+                    label = { Text("شرح کالا یا خدمت") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = unitText,
+                    onValueChange = { unitText = it },
+                    label = { Text("واحد") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 OutlinedTextField(
                     value = priceText,
                     onValueChange = { priceText = it },
@@ -369,7 +384,7 @@ fun EditLineItemDialog(
                 onClick = {
                     val p = ShamsiDateUtils.toEnglishDigits(priceText).filter { it.isDigit() }.toLongOrNull() ?: lineItem.unitPrice
                     val d = ShamsiDateUtils.toEnglishDigits(discountText).filter { it.isDigit() }.toLongOrNull() ?: 0L
-                    onSave(p, d)
+                    onSave(titleText, unitText, p, d)
                     onDismiss()
                 }
             ) { Text("اعمال") }

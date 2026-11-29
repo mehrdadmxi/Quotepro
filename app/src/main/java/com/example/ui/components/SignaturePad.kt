@@ -98,7 +98,10 @@ fun SignaturePadDialog(
     initialSignerName: String,
     initialStrokes: List<SignatureStroke>,
     onDismiss: () -> Unit,
-    onSaveSignature: (strokes: List<SignatureStroke>, signerName: String) -> Unit
+    onSaveSignature: (strokes: List<SignatureStroke>, signerName: String) -> Unit,
+    dialogTitle: String = "ثبت امضای مشتری",
+    dialogSubtitle: String = "مشتری یا نماینده خریدار می‌تواند با انگشت داخل کادر زیر امضا کند.",
+    showSignerNameField: Boolean = true
 ) {
     val committedStrokes = remember {
         mutableStateListOf<SignatureStroke>().apply { addAll(initialStrokes) }
@@ -133,26 +136,28 @@ fun SignaturePadDialog(
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "ثبت امضای مشتری",
+                        text = dialogTitle,
                         style = MaterialTheme.typography.titleLarge
                     )
                 }
 
                 Text(
-                    text = "مشتری یا نماینده خریدار می‌تواند با انگشت داخل کادر زیر امضا کند.",
+                    text = dialogSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                OutlinedTextField(
-                    value = signerName,
-                    onValueChange = { signerName = it },
-                    label = { Text("نام امضاکننده") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("signature_signer_name_input")
-                )
+                if (showSignerNameField) {
+                    OutlinedTextField(
+                        value = signerName,
+                        onValueChange = { signerName = it },
+                        label = { Text("نام امضاکننده") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("signature_signer_name_input")
+                    )
+                }
 
                 Surface(
                     modifier = Modifier

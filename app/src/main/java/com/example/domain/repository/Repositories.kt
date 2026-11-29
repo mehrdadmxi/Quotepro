@@ -19,14 +19,18 @@ import kotlinx.coroutines.flow.StateFlow
 interface AuthRepository {
     val session: StateFlow<UserSession?>
     suspend fun signIn(phoneOrEmail: String, password: String): Result<UserSession>
-    suspend fun register(fullName: String, storeName: String, phoneOrEmail: String, password: String): Result<UserSession>
-    suspend fun signInWithDemoAccount(): UserSession
+    suspend fun register(
+        fullName: String,
+        storeName: String,
+        guildName: String,
+        phoneOrEmail: String,
+        password: String
+    ): Result<UserSession>
     suspend fun signOut()
 }
 
 /**
- * قرارداد مخزن اطلاعات فروشگاه، لوگو و مهر.
- * در فاز بعدی به Cloud Firestore و Firebase Storage متصل می‌شود.
+ * قرارداد مخزن اطلاعات فروشگاه، صنف، لوگو، مهر و امضای فروشنده.
  */
 interface StoreRepository {
     val storeProfile: StateFlow<StoreProfile>
@@ -72,13 +76,12 @@ interface DocumentRepository {
 }
 
 /**
- * قرارداد مخزن مدیریت اشتراک و سهمیه نهایی‌سازی روزانه.
+ * قرارداد مخزن مدیریت اشتراک و سهمیه روزانه.
  */
 interface SubscriptionRepository {
     val subscriptionState: StateFlow<SubscriptionState>
     suspend fun consumeDailyQuotaIfApplicable(): Result<Unit>
     suspend fun switchPlanPreview(plan: SubscriptionPlan)
-    suspend fun resetDemoQuota()
 }
 
 /**

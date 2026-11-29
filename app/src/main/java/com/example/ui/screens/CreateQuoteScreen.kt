@@ -199,35 +199,53 @@ fun CreateQuoteScreen(
                 }
             }
 
-            // ۲. انتخاب مشتری
+            // ۲. انتخاب یا تایپ دستی مشتری
             SectionCard(title = "مشتری / خریدار") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = draft.selectedCustomer?.displayTitle ?: "مشتری انتخاب نشده",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (draft.selectedCustomer != null) {
-                            Text(
-                                text = draft.selectedCustomer.phone,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    Text(
+                        text = "انتخاب از فهرست یا تایپ مستقیم مشخصات",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
                     OutlinedButton(
                         onClick = { showCustomerPicker = true },
                         modifier = Modifier.testTag("create_quote_pick_customer")
                     ) {
                         Icon(Icons.Outlined.PersonSearch, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("انتخاب مشتری")
+                        Text("از فهرست مشتریان")
                     }
+                }
+                OutlinedTextField(
+                    value = draft.customerNameInput,
+                    onValueChange = { viewModel.updateManualCustomer(name = it) },
+                    label = { Text("نام مشتری / خریدار *") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("create_quote_customer_name_input")
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draft.customerCompanyInput,
+                        onValueChange = { viewModel.updateManualCustomer(company = it) },
+                        label = { Text("شرکت (اختیاری)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = draft.customerPhoneInput,
+                        onValueChange = { viewModel.updateManualCustomer(phone = it) },
+                        label = { Text("شماره تماس") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -274,6 +292,48 @@ fun CreateQuoteScreen(
 
                 if (state.isGeneratingAi) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                // تایپ سریع کالا یا خدمت دلخواه بدون نیاز به دیالوگ
+                var quickTitle by remember { mutableStateOf("") }
+                var quickPrice by remember { mutableStateOf("") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = quickTitle,
+                        onValueChange = { quickTitle = it },
+                        label = { Text("تایپ سریع کالا یا خدمت") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .testTag("create_quote_quick_item_title")
+                    )
+                    OutlinedTextField(
+                        value = quickPrice,
+                        onValueChange = { quickPrice = it },
+                        label = { Text("فی (تومان)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            val cleanTitle = quickTitle.trim()
+                            val p = ShamsiDateUtils.toEnglishDigits(quickPrice).filter { it.isDigit() }.toLongOrNull() ?: 0L
+                            if (cleanTitle.isNotEmpty()) {
+                                viewModel.addCustomLineItem(cleanTitle, "عدد", 1.0, p, 0L)
+                                quickTitle = ""
+                                quickPrice = ""
+                            }
+                        },
+                        enabled = quickTitle.isNotBlank(),
+                        modifier = Modifier.testTag("create_quote_quick_item_add")
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = "افزودن ردیف تایپ‌شده")
+                    }
                 }
 
                 if (draft.items.isEmpty()) {
@@ -339,7 +399,8 @@ fun CreateQuoteScreen(
                 OutlinedTextField(
                     value = draft.notes,
                     onValueChange = viewModel::setNotes,
-                    label = { Text("توضیحات و شرایط پرداخت") },
+                    label = { Text("توضیحات") },
+                    placeholder = { Text("توضیحات دلخواه خود را وارد کنید...") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -355,7 +416,7 @@ fun CreateQuoteScreen(
                         FilterChip(
                             selected = draft.selectedTemplateId == tpl.id,
                             onClick = { viewModel.selectTemplate(tpl) },
-                            label = { Text("${tpl.nameFa} (${tpl.tier.labelFa})") }
+                            label = { Text(tpl.nameFa) }
                         )
                     }
                 }
@@ -521,13 +582,15 @@ fun CreateQuoteScreen(
         EditLineItemDialog(
             lineItem = target,
             onDismiss = { editingLineItem = null },
-            onSave = { price, disc -> viewModel.updateLineDetails(target.id, price, disc) }
+            onSave = { title, unit, price, disc ->
+                viewModel.updateLineDetails(target.id, price, disc, title, unit)
+            }
         )
     }
 
     if (showSignaturePad) {
         SignaturePadDialog(
-            initialSignerName = draft.signerName.ifBlank { draft.selectedCustomer?.fullName ?: "" },
+            initialSignerName = draft.signerName.ifBlank { draft.resolvedCustomer()?.fullName ?: "" },
             initialStrokes = draft.signatureStrokes,
             onDismiss = { showSignaturePad = false },
             onSaveSignature = { strokes, signerName ->

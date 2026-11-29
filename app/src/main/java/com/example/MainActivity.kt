@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.di.QuoteProContainer
 import com.example.ui.QuoteProApp
 import com.example.ui.theme.QuoteProTheme
 
@@ -13,6 +14,7 @@ import com.example.ui.theme.QuoteProTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        QuoteProContainer.init(applicationContext)
         enableEdgeToEdge()
         setContent {
             QuoteProTheme {
