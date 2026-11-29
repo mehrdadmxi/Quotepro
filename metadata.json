@@ -1,0 +1,6 @@
+{
+  "name": "QuotePro",
+  "description": "اپلیکیشن مدیریت مشتریان، کالاها و صدور حرفه‌ای پیش‌فاکتور و فاکتور با تقویم شمسی، قالب‌های متنوع، امضای دیجیتال و مهر فروشگاه",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

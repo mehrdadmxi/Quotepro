@@ -1,0 +1,106 @@
+package com.example.domain.repository
+
+import com.example.domain.model.CatalogItem
+import com.example.domain.model.Customer
+import com.example.domain.model.DocumentStatus
+import com.example.domain.model.DocumentTemplate
+import com.example.domain.model.QuoteDocument
+import com.example.domain.model.SignatureStroke
+import com.example.domain.model.StoreProfile
+import com.example.domain.model.SubscriptionPlan
+import com.example.domain.model.SubscriptionState
+import com.example.domain.model.UserSession
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * قرارداد مخزن احراز هویت کاربران.
+ * در فاز بعدی با Firebase Auth (شماره موبایل یا ایمیل) جایگزین می‌شود.
+ */
+interface AuthRepository {
+    val session: StateFlow<UserSession?>
+    suspend fun signIn(phoneOrEmail: String, password: String): Result<UserSession>
+    suspend fun register(fullName: String, storeName: String, phoneOrEmail: String, password: String): Result<UserSession>
+    suspend fun signInWithDemoAccount(): UserSession
+    suspend fun signOut()
+}
+
+/**
+ * قرارداد مخزن اطلاعات فروشگاه، لوگو و مهر.
+ * در فاز بعدی به Cloud Firestore و Firebase Storage متصل می‌شود.
+ */
+interface StoreRepository {
+    val storeProfile: StateFlow<StoreProfile>
+    suspend fun updateStoreProfile(profile: StoreProfile)
+}
+
+/**
+ * قرارداد مخزن مدیریت مشتریان.
+ */
+interface CustomerRepository {
+    val customers: StateFlow<List<Customer>>
+    suspend fun upsertCustomer(customer: Customer)
+    suspend fun deleteCustomer(customerId: String)
+}
+
+/**
+ * قرارداد مخزن مدیریت کالاها و خدمات.
+ */
+interface CatalogRepository {
+    val items: StateFlow<List<CatalogItem>>
+    suspend fun upsertItem(item: CatalogItem)
+    suspend fun deleteItem(itemId: String)
+}
+
+/**
+ * قرارداد مخزن پیش‌فاکتورها، فاکتورها و قالب‌های سند.
+ */
+interface DocumentRepository {
+    val documents: StateFlow<List<QuoteDocument>>
+    val templates: StateFlow<List<DocumentTemplate>>
+    suspend fun saveDocument(document: QuoteDocument)
+    suspend fun updateStatus(documentId: String, newStatus: DocumentStatus)
+    suspend fun convertProformaToInvoice(documentId: String)
+    suspend fun updateSignature(
+        documentId: String,
+        strokes: List<SignatureStroke>,
+        signerName: String,
+        signedAtShamsi: String
+    )
+    suspend fun updateTemplate(documentId: String, templateId: String)
+    suspend fun deleteDocument(documentId: String)
+    fun nextDocumentNumber(): String
+}
+
+/**
+ * قرارداد مخزن مدیریت اشتراک و سهمیه نهایی‌سازی روزانه.
+ */
+interface SubscriptionRepository {
+    val subscriptionState: StateFlow<SubscriptionState>
+    suspend fun consumeDailyQuotaIfApplicable(): Result<Unit>
+    suspend fun switchPlanPreview(plan: SubscriptionPlan)
+    suspend fun resetDemoQuota()
+}
+
+/**
+ * قرارداد سرویس تولید خروجی PDF فارسی (برای توسعه آتی).
+ */
+interface PdfExportService {
+    val isAvailableInCurrentVersion: Boolean
+    suspend fun exportDocumentToPdf(document: QuoteDocument, store: StoreProfile): Result<String>
+}
+
+/**
+ * قرارداد سرویس ساخت لینک تأیید آنلاین مشتری (برای توسعه آتی با Firebase Hosting / Dynamic Links).
+ */
+interface OnlineVerificationLinkService {
+    val isAvailableInCurrentVersion: Boolean
+    suspend fun generateVerificationLink(documentId: String): Result<String>
+}
+
+/**
+ * قرارداد درگاه پرداخت آنلاین اشتراک (برای توسعه آتی).
+ */
+interface PaymentGatewayService {
+    val isAvailableInCurrentVersion: Boolean
+    suspend fun initiatePlanCheckout(plan: SubscriptionPlan): Result<String>
+}

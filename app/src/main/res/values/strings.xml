@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">QuotePro</string>
+    <string name="app_tagline">صدور حرفه‌ای پیش‌فاکتور و فاکتور</string>
+    <string name="currency_toman">تومان</string>
+    <string name="currency_rial">ریال</string>
+</resources>
+

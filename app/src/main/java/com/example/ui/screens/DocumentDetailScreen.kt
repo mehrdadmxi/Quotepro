@@ -1,0 +1,333 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Receipt
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.domain.model.DocumentStatus
+import com.example.domain.model.DocumentType
+import com.example.ui.components.ConfirmActionDialog
+import com.example.ui.components.DocumentRenderPreview
+import com.example.ui.components.DocumentStatusBadge
+import com.example.ui.components.QuoteProEmptyState
+import com.example.ui.components.QuoteProTopBar
+import com.example.ui.components.SignaturePadDialog
+import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.viewmodel.DocumentsViewModel
+
+/**
+ * صفحه ۸: مشاهده جزئیات کامل سند، ثبت امضای مشتری، تغییر وضعیت و انتخاب قالب.
+ */
+@Composable
+fun DocumentDetailScreen(
+    documentId: String,
+    viewModel: DocumentsViewModel,
+    onBackClick: () -> Unit,
+    onChooseTemplateClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val document = state.allDocuments.firstOrNull { it.id == documentId }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var showSignaturePad by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            QuoteProTopBar(
+                title = document?.documentNumber ?: "جزئیات سند",
+                subtitle = document?.type?.labelFa,
+                onBackClick = onBackClick,
+                useNavyStyle = true,
+                actions = {
+                    if (document != null) {
+                        IconButton(onClick = { showDeleteConfirm = true }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "حذف سند")
+                        }
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        if (document == null) {
+            QuoteProEmptyState(
+                icon = Icons.Outlined.Receipt,
+                title = "سند یافت نشد",
+                description = "ممکن است این سند حذف شده باشد.",
+                modifier = Modifier.padding(innerPadding)
+            )
+            return@Scaffold
+        }
+
+        val template = viewModel.getTemplateById(document.templateId)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // نوار وضعیت و قالب فعلی
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "قالب فعال: ${template.nameFa}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "تاریخ صدور: ${document.issueDateShamsi.toReadableString()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    DocumentStatusBadge(status = document.status)
+                }
+            }
+
+            // پیش‌نمایش سند کامل با لوگو، مهر و امضای مشتری
+            DocumentRenderPreview(
+                document = document,
+                store = state.storeProfile,
+                template = template,
+                onSignatureAreaClick = { showSignaturePad = true }
+            )
+
+            // دکمه‌های عملیات روی سند
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "عملیات سند",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = { showSignaturePad = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("detail_signature_button")
+                        ) {
+                            Icon(Icons.Outlined.Draw, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (document.hasSignature) "ویرایش امضا" else "امضای مشتری")
+                        }
+                        OutlinedButton(
+                            onClick = { onChooseTemplateClick(document.id) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("detail_template_button")
+                        ) {
+                            Icon(Icons.Outlined.Palette, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("تغییر قالب")
+                        }
+                    }
+
+                    if (document.status == DocumentStatus.DRAFT) {
+                        Button(
+                            onClick = { viewModel.finalizeDraftDocument(document.id) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("detail_finalize_button")
+                        ) {
+                            Icon(Icons.Outlined.TaskAlt, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("نهایی‌سازی سند (کسر از سهمیه روزانه)")
+                        }
+                    }
+
+                    if (document.status != DocumentStatus.APPROVED && document.status != DocumentStatus.CONVERTED) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = { viewModel.markAsSent(document.id) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("ثبت ارسال")
+                            }
+                            Button(
+                                onClick = { viewModel.markAsApproved(document.id) },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("detail_approve_button")
+                            ) {
+                                Icon(Icons.Outlined.CheckCircle, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("تأیید مشتری")
+                            }
+                        }
+                    }
+
+                    if (document.type == DocumentType.PROFORMA) {
+                        Button(
+                            onClick = { viewModel.convertToOfficialInvoice(document.id) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("detail_convert_invoice_button")
+                        ) {
+                            Icon(Icons.Outlined.Receipt, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("تبدیل پیش‌فاکتور به فاکتور فروش")
+                        }
+                    }
+                }
+            }
+
+            // بخش ماژول‌های آماده اتصال سرور (خروجی PDF فارسی و لینک تأیید آنلاین)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "خروجی و اشتراک‌گذاری آنلاین (آماده اتصال به سرور)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "زیرساخت تولید PDF فارسی و لینک تأیید آنلاین طراحی شده و پس از اتصال به سرویس ابری فعال می‌شود.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = { viewModel.requestPdfExport(document) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Outlined.PictureAsPdf, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("خروجی PDF")
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.requestOnlineVerificationLink(document.id) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Outlined.Link, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("لینک تأیید")
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        if (showSignaturePad) {
+            SignaturePadDialog(
+                initialSignerName = document.signerName.ifBlank { document.customer.fullName },
+                initialStrokes = document.signatureStrokes,
+                onDismiss = { showSignaturePad = false },
+                onSaveSignature = { strokes, signerName ->
+                    viewModel.saveCustomerSignature(document.id, strokes, signerName)
+                    showSignaturePad = false
+                }
+            )
+        }
+
+        if (showDeleteConfirm) {
+            ConfirmActionDialog(
+                title = "حذف سند",
+                message = "آیا از حذف سند «${document.documentNumber}» مطمئن هستید؟",
+                confirmLabel = "حذف",
+                isDestructive = true,
+                onConfirm = {
+                    viewModel.deleteDocument(document.id)
+                    showDeleteConfirm = false
+                    onBackClick()
+                },
+                onDismiss = { showDeleteConfirm = false }
+            )
+        }
+    }
+}
