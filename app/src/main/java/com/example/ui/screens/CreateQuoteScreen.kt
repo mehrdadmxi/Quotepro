@@ -60,7 +60,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.util.NumericFormatUtils
 import com.example.core.util.ShamsiDateUtils
+import com.example.core.util.ThousandSeparatorVisualTransformation
 import com.example.domain.model.DocumentLineItem
 import com.example.domain.model.DocumentType
 import com.example.domain.model.SubscriptionPlan
@@ -294,45 +296,56 @@ fun CreateQuoteScreen(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
 
-                // تایپ سریع کالا یا خدمت دلخواه بدون نیاز به دیالوگ
+                // تایپ سریع کالا یا خدمت دلخواه با قالب‌بندی ۳ رقمی قیمت
                 var quickTitle by remember { mutableStateOf("") }
                 var quickPrice by remember { mutableStateOf("") }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                val commaTransformation = remember { ThousandSeparatorVisualTransformation() }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = quickTitle,
                         onValueChange = { quickTitle = it },
-                        label = { Text("تایپ سریع کالا یا خدمت") },
+                        label = { Text("تایپ سریع نام کالا یا خدمت") },
                         singleLine = true,
                         modifier = Modifier
-                            .weight(1.4f)
+                            .fillMaxWidth()
                             .testTag("create_quote_quick_item_title")
                     )
-                    OutlinedTextField(
-                        value = quickPrice,
-                        onValueChange = { quickPrice = it },
-                        label = { Text("فی (تومان)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = {
-                            val cleanTitle = quickTitle.trim()
-                            val p = ShamsiDateUtils.toEnglishDigits(quickPrice).filter { it.isDigit() }.toLongOrNull() ?: 0L
-                            if (cleanTitle.isNotEmpty()) {
-                                viewModel.addCustomLineItem(cleanTitle, "عدد", 1.0, p, 0L)
-                                quickTitle = ""
-                                quickPrice = ""
-                            }
-                        },
-                        enabled = quickTitle.isNotBlank(),
-                        modifier = Modifier.testTag("create_quote_quick_item_add")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Outlined.Add, contentDescription = "افزودن ردیف تایپ‌شده")
+                        OutlinedTextField(
+                            value = quickPrice,
+                            onValueChange = { quickPrice = NumericFormatUtils.sanitizeDigits(it) },
+                            label = { Text("قیمت واحد (تومان)") },
+                            placeholder = { Text("1,000,000") },
+                            singleLine = true,
+                            visualTransformation = commaTransformation,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("create_quote_quick_item_price")
+                        )
+                        Button(
+                            onClick = {
+                                val cleanTitle = quickTitle.trim()
+                                val p = NumericFormatUtils.parseLong(quickPrice)
+                                if (cleanTitle.isNotEmpty()) {
+                                    viewModel.addCustomLineItem(cleanTitle, "عدد", 1.0, p, 0L)
+                                    quickTitle = ""
+                                    quickPrice = ""
+                                }
+                            },
+                            enabled = quickTitle.isNotBlank(),
+                            modifier = Modifier
+                                .height(54.dp)
+                                .testTag("create_quote_quick_item_add")
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = "افزودن ردیف تایپ‌شده")
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("افزودن")
+                        }
                     }
                 }
 
@@ -359,20 +372,25 @@ fun CreateQuoteScreen(
 
             // ۴. تخفیف، مالیات قابل تنظیم و هزینه جانبی
             SectionCard(title = "تخفیف، مالیات و هزینه جانبی") {
+                val moneyTransformation = remember { ThousandSeparatorVisualTransformation() }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = draft.invoiceDiscountInput,
-                        onValueChange = viewModel::setInvoiceDiscountInput,
-                        label = { Text("تخفیف کل (تومان)") },
+                        onValueChange = { viewModel.setInvoiceDiscountInput(NumericFormatUtils.sanitizeDigits(it)) },
+                        label = { Text("تخفیف کل") },
+                        placeholder = { Text("0") },
                         singleLine = true,
+                        visualTransformation = moneyTransformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = draft.extraFeeInput,
-                        onValueChange = viewModel::setExtraFeeInput,
-                        label = { Text("هزینه جانبی (تومان)") },
+                        onValueChange = { viewModel.setExtraFeeInput(NumericFormatUtils.sanitizeDigits(it)) },
+                        label = { Text("هزینه جانبی") },
+                        placeholder = { Text("0") },
                         singleLine = true,
+                        visualTransformation = moneyTransformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
                     )

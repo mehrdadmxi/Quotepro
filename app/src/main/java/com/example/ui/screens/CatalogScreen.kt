@@ -53,7 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.util.NumericFormatUtils
 import com.example.core.util.ShamsiDateUtils
+import com.example.core.util.ThousandSeparatorVisualTransformation
 import com.example.domain.model.CatalogItem
 import com.example.domain.model.CatalogItemType
 import com.example.ui.components.ConfirmActionDialog
@@ -312,10 +314,11 @@ private fun CatalogEditorSheet(
     var title by remember { mutableStateOf(initialItem?.title ?: "") }
     var sku by remember { mutableStateOf(initialItem?.sku ?: "") }
     var unit by remember { mutableStateOf(initialItem?.unit ?: "عدد") }
-    var price by remember { mutableStateOf(initialItem?.unitPrice?.toString() ?: "") }
+    var price by remember { mutableStateOf(initialItem?.unitPrice?.takeIf { it > 0L }?.toString() ?: "") }
     var type by remember { mutableStateOf(initialItem?.type ?: CatalogItemType.PRODUCT) }
     var description by remember { mutableStateOf(initialItem?.description ?: "") }
     var showError by remember { mutableStateOf(false) }
+    val moneyTransform = remember { ThousandSeparatorVisualTransformation() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -360,9 +363,11 @@ private fun CatalogEditorSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = price,
-                    onValueChange = { price = it; showError = false },
+                    onValueChange = { price = NumericFormatUtils.sanitizeDigits(it); showError = false },
                     label = { Text("قیمت واحد (تومان) *") },
+                    placeholder = { Text("1,000,000") },
                     singleLine = true,
+                    visualTransformation = moneyTransform,
                     isError = showError && price.isBlank(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier

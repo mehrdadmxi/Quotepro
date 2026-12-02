@@ -36,13 +36,22 @@ data class StoredUserWorkspace(
     val documents: List<QuoteDocument> = emptyList(),
     val nextSequence: Int = 1001,
     val subscriptionState: SubscriptionState = SubscriptionState(),
-    val lastQuotaDay: String = ShamsiDateUtils.today().toNumericString()
+    val lastQuotaDay: String = ShamsiDateUtils.today().toNumericString(),
+    val isAdmin: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val createdAtShamsi: String = ShamsiDateUtils.today().toNumericString(),
+    val lastLoginAtMillis: Long = createdAtMillis,
+    val lastLoginAtShamsi: String = createdAtShamsi
 ) {
     fun toUserSession(): UserSession = UserSession(
         userId = userId,
         fullName = fullName,
         phoneOrEmail = phoneOrEmail,
-        isLoggedIn = true
+        isLoggedIn = true,
+        isAdmin = isAdmin,
+        createdAtShamsi = createdAtShamsi,
+        lastLoginAtShamsi = lastLoginAtShamsi,
+        lastLoginAtMillis = lastLoginAtMillis
     )
 }
 
@@ -109,6 +118,35 @@ class LocalAccountStorage(context: Context) {
         }.getOrNull()
     }
 
+    fun deleteWorkspaceAssets(
+        removedWorkspace: StoredUserWorkspace,
+        remainingWorkspaces: Collection<StoredUserWorkspace>
+    ) {
+        val referencedUris = remainingWorkspaces.flatMap { ws ->
+            listOfNotNull(
+                ws.storeProfile.logoUri,
+                ws.storeProfile.stampUri,
+                ws.storeProfile.sellerSignatureUri
+            )
+        }.toSet()
+
+        listOfNotNull(
+            removedWorkspace.storeProfile.logoUri,
+            removedWorkspace.storeProfile.stampUri,
+            removedWorkspace.storeProfile.sellerSignatureUri
+        ).distinct().forEach { uriStr ->
+            if (uriStr.startsWith("file://") && uriStr !in referencedUris) {
+                runCatching {
+                    val path = Uri.parse(uriStr).path ?: return@runCatching
+                    val file = File(path)
+                    if (file.exists()) {
+                        file.delete()
+                    }
+                }
+            }
+        }
+    }
+
     private fun encodeWorkspace(ws: StoredUserWorkspace): JSONObject {
         return JSONObject().apply {
             put("userId", ws.userId)
@@ -123,6 +161,11 @@ class LocalAccountStorage(context: Context) {
             put("nextSequence", ws.nextSequence)
             put("subscriptionState", encodeSubscription(ws.subscriptionState))
             put("lastQuotaDay", ws.lastQuotaDay)
+            put("isAdmin", ws.isAdmin)
+            put("createdAtMillis", ws.createdAtMillis)
+            put("createdAtShamsi", ws.createdAtShamsi)
+            put("lastLoginAtMillis", ws.lastLoginAtMillis)
+            put("lastLoginAtShamsi", ws.lastLoginAtShamsi)
         }
     }
 
@@ -136,6 +179,13 @@ class LocalAccountStorage(context: Context) {
         val docsArr = obj.optJSONArray("documents") ?: JSONArray()
         val docs = List(docsArr.length()) { decodeDocument(docsArr.getJSONObject(it)) }
 
+        val todayStr = ShamsiDateUtils.today().toNumericString()
+        val nowMillis = System.currentTimeMillis()
+        val createdAtMillis = obj.optLong("createdAtMillis", nowMillis)
+        val createdAtShamsi = obj.optString("createdAtShamsi", todayStr).ifBlank { todayStr }
+        val lastLoginAtMillis = obj.optLong("lastLoginAtMillis", createdAtMillis)
+        val lastLoginAtShamsi = obj.optString("lastLoginAtShamsi", createdAtShamsi).ifBlank { createdAtShamsi }
+
         return StoredUserWorkspace(
             userId = obj.getString("userId"),
             fullName = obj.optString("fullName"),
@@ -148,7 +198,12 @@ class LocalAccountStorage(context: Context) {
             documents = docs,
             nextSequence = obj.optInt("nextSequence", 1001),
             subscriptionState = decodeSubscription(obj.optJSONObject("subscriptionState") ?: JSONObject()),
-            lastQuotaDay = obj.optString("lastQuotaDay", ShamsiDateUtils.today().toNumericString())
+            lastQuotaDay = obj.optString("lastQuotaDay", todayStr),
+            isAdmin = obj.optBoolean("isAdmin", false),
+            createdAtMillis = createdAtMillis,
+            createdAtShamsi = createdAtShamsi,
+            lastLoginAtMillis = lastLoginAtMillis,
+            lastLoginAtShamsi = lastLoginAtShamsi
         )
     }
 

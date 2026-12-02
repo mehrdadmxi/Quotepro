@@ -11,7 +11,11 @@ data class UserSession(
     val userId: String,
     val fullName: String,
     val phoneOrEmail: String,
-    val isLoggedIn: Boolean
+    val isLoggedIn: Boolean,
+    val isAdmin: Boolean = false,
+    val createdAtShamsi: String = "",
+    val lastLoginAtShamsi: String = "",
+    val lastLoginAtMillis: Long = 0L
 )
 
 /**

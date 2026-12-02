@@ -138,14 +138,21 @@ fun DocumentRenderPreview(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Column(horizontalAlignment = Alignment.End) {
+                        val badgeBgColor = if (template.isDarkHeader) accentColor else primaryColor
+                        val badgeLum = 0.299f * badgeBgColor.red + 0.587f * badgeBgColor.green + 0.114f * badgeBgColor.blue
+                        val badgeTextColor = if (badgeLum > 0.55f) {
+                            if (isLuxury) Color(0xFF0F172A) else primaryColor
+                        } else {
+                            Color.White
+                        }
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (template.isDarkHeader) accentColor else primaryColor
+                            color = badgeBgColor
                         ) {
                             Text(
                                 text = document.type.labelFa,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (isLuxury && template.isDarkHeader) Color(0xFF0F172A) else Color.White,
+                                color = badgeTextColor,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )

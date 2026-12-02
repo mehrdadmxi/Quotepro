@@ -123,6 +123,60 @@ class XingchiGptQuoteService(
         systemPrompt: String,
         userPrompt: String
     ): Result<String> {
+        val responsesAttempt = callResponsesApi(apiKey, systemPrompt, userPrompt)
+        if (responsesAttempt.isSuccess) return responsesAttempt
+
+        val statusCode = responsesAttempt.exceptionOrNull()?.message.orEmpty()
+        if (statusCode.contains("کد 404") || statusCode.contains("کد 405")) {
+            return callLegacyChatCompletionsApi(apiKey, systemPrompt, userPrompt)
+        }
+        return responsesAttempt
+    }
+
+    private fun callResponsesApi(
+        apiKey: String,
+        systemPrompt: String,
+        userPrompt: String
+    ): Result<String> {
+        return try {
+            val payload = JSONObject().apply {
+                put("model", "gpt-6-astra")
+                put("instructions", systemPrompt)
+                put("input", userPrompt)
+            }
+
+            val request = Request.Builder()
+                .url("$baseUrl/v1/responses")
+                .addHeader("Authorization", "Bearer $apiKey")
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val bodyText = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    return Result.failure(IllegalStateException(formatUpstreamError(response.code, bodyText)))
+                }
+                val root = JSONObject(bodyText)
+                val content = extractResponseText(root)
+                if (content.isEmpty()) {
+                    Result.failure(IllegalStateException("پاسخی از سرویس هوش مصنوعی دریافت نشد."))
+                } else {
+                    Result.success(content)
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(
+                IllegalStateException("عدم امکان برقراری ارتباط با سرویس هوش مصنوعی: ${e.localizedMessage ?: "خطای شبکه"}")
+            )
+        }
+    }
+
+    private fun callLegacyChatCompletionsApi(
+        apiKey: String,
+        systemPrompt: String,
+        userPrompt: String
+    ): Result<String> {
         return try {
             val messages = JSONArray().apply {
                 put(JSONObject().apply {
@@ -151,19 +205,10 @@ class XingchiGptQuoteService(
             client.newCall(request).execute().use { response ->
                 val bodyText = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    return Result.failure(
-                        IllegalStateException("خطای سرور هوش مصنوعی (کد ${response.code})")
-                    )
+                    return Result.failure(IllegalStateException(formatUpstreamError(response.code, bodyText)))
                 }
                 val root = JSONObject(bodyText)
-                val choices = root.optJSONArray("choices")
-                val content = choices
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("message")
-                    ?.optString("content")
-                    ?.trim()
-                    .orEmpty()
-
+                val content = extractResponseText(root)
                 if (content.isEmpty()) {
                     Result.failure(IllegalStateException("پاسخی از سرویس هوش مصنوعی دریافت نشد."))
                 } else {
@@ -174,6 +219,53 @@ class XingchiGptQuoteService(
             Result.failure(
                 IllegalStateException("عدم امکان برقراری ارتباط با سرویس هوش مصنوعی: ${e.localizedMessage ?: "خطای شبکه"}")
             )
+        }
+    }
+
+    private fun extractResponseText(root: JSONObject): String {
+        val outputText = root.optString("output_text").trim()
+        if (outputText.isNotEmpty()) return outputText
+
+        val outputArr = root.optJSONArray("output")
+        if (outputArr != null) {
+            val collected = StringBuilder()
+            for (i in 0 until outputArr.length()) {
+                val item = outputArr.optJSONObject(i) ?: continue
+                val contentArr = item.optJSONArray("content") ?: continue
+                for (j in 0 until contentArr.length()) {
+                    val part = contentArr.optJSONObject(j) ?: continue
+                    val partText = part.optString("text").ifBlank { part.optString("output_text") }.trim()
+                    if (partText.isNotEmpty()) {
+                        if (collected.isNotEmpty()) collected.append('\n')
+                        collected.append(partText)
+                    }
+                }
+            }
+            if (collected.isNotEmpty()) return collected.toString().trim()
+        }
+
+        val choices = root.optJSONArray("choices")
+        return choices
+            ?.optJSONObject(0)
+            ?.optJSONObject("message")
+            ?.optString("content")
+            ?.trim()
+            .orEmpty()
+    }
+
+    private fun formatUpstreamError(code: Int, bodyText: String): String {
+        val errObj = runCatching { JSONObject(bodyText).optJSONObject("error") }.getOrNull()
+        val msg = errObj?.optString("message").orEmpty()
+        val errCode = errObj?.optString("code").orEmpty()
+        return when {
+            msg.contains("insufficient", ignoreCase = true) || msg.contains("balance", ignoreCase = true) ->
+                "موجودی یا اعتبار کلید API سرویس هوش مصنوعی کافی نیست (کد $code)."
+            errCode == "client_not_allowed" ->
+                "سرویس‌دهنده هوش مصنوعی دسترسی مستقیم این کلاینت را محدود کرده است (کد $code)."
+            msg.isNotBlank() ->
+                "خطای سرویس هوش مصنوعی (کد $code): ${msg.take(140)}"
+            else ->
+                "خطای سرور هوش مصنوعی (کد $code)"
         }
     }
 

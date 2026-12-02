@@ -18,8 +18,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Storefront
@@ -60,6 +62,7 @@ fun AccountSubscriptionScreen(
     viewModel: SubscriptionViewModel,
     onOpenStoreProfile: () -> Unit,
     onOpenTemplates: () -> Unit,
+    onOpenAdminPanel: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -152,36 +155,80 @@ fun AccountSubscriptionScreen(
                                 fontWeight = FontWeight.Medium
                             )
                         }
+
+                        val createdDate = state.userSession?.createdAtShamsi.orEmpty()
+                        val lastLoginDate = state.userSession?.lastLoginAtShamsi.orEmpty()
+                        if (createdDate.isNotBlank() || lastLoginDate.isNotBlank()) {
+                            Text(
+                                text = listOfNotNull(
+                                    createdDate.takeIf { it.isNotBlank() }?.let {
+                                        "تاریخ ثبت‌نام: ${ShamsiDateUtils.toPersianDigits(it)}"
+                                    },
+                                    lastLoginDate.takeIf { it.isNotBlank() }?.let {
+                                        "آخرین ورود: ${ShamsiDateUtils.toPersianDigits(it)}"
+                                    }
+                                ).joinToString(" • "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Text(
+                            text = if (state.userSession?.isAdmin == true) {
+                                "پروفایل مدیر سیستم (نگهداری دائمی و بدون انقضای غیرفعالی)"
+                            } else {
+                                "پروفایل اختصاصی ذخیره شده است • در صورت ورود نکردن به مدت یک سال (۳۶۵ روز)، حساب کاربری به‌صورت خودکار حذف می‌شود."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
 
             // میانبرهای پنل فروشگاه و گالری قالب‌ها
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = onOpenStoreProfile,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("account_store_profile_button"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Outlined.Storefront, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("لوگو، مهر و امضا")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = onOpenStoreProfile,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("account_store_profile_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Outlined.Storefront, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("لوگو، مهر و امضا")
+                        }
+                        OutlinedButton(
+                            onClick = onOpenTemplates,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("account_templates_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Outlined.Palette, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("قالب‌های فاکتور")
+                        }
                     }
-                    OutlinedButton(
-                        onClick = onOpenTemplates,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("account_templates_button"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Outlined.Palette, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("قالب‌های فاکتور")
+
+                    if (state.userSession?.isAdmin == true) {
+                        Button(
+                            onClick = onOpenAdminPanel,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("account_admin_panel_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("ورود به پنل مدیریت کاربران و اشتراک‌ها")
+                        }
                     }
                 }
             }
@@ -249,11 +296,18 @@ fun AccountSubscriptionScreen(
             }
 
             item {
-                Text(
-                    text = "پلن‌های اشتراک",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "پلن‌های اشتراک",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "اشتراک‌های ماهانه و سالانه صرفاً پس از پرداخت آنلاین فعال می‌شوند.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             SubscriptionPlan.entries.forEach { plan ->
@@ -342,14 +396,22 @@ private fun SubscriptionPlanCard(
                         color = EmeraldSuccess
                     )
                 }
-            } else if (plan != SubscriptionPlan.FREE && isPaymentConnected) {
-                Button(
+            } else if (plan != SubscriptionPlan.FREE) {
+                OutlinedButton(
                     onClick = onRequestCheckout,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("subscription_pay_button_${plan.name}")
                 ) {
-                    Icon(Icons.Outlined.CreditCard, contentDescription = null)
+                    Icon(
+                        imageVector = if (isPaymentConnected) Icons.Outlined.CreditCard else Icons.Outlined.Lock,
+                        contentDescription = null
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("خرید آنلاین اشتراک")
+                    Text(
+                        if (isPaymentConnected) "پرداخت و فعال‌سازی اشتراک"
+                        else "فعال‌سازی با پرداخت آنلاین (به‌زودی)"
+                    )
                 }
             }
         }

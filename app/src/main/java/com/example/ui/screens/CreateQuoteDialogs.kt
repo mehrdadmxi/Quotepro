@@ -54,7 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.core.print.AndroidDocumentPdfExporter
+import com.example.core.util.NumericFormatUtils
 import com.example.core.util.ShamsiDateUtils
+import com.example.core.util.ThousandSeparatorVisualTransformation
 import com.example.domain.model.CatalogItem
 import com.example.domain.model.Customer
 import com.example.domain.model.DocumentLineItem
@@ -260,7 +262,8 @@ fun CustomLineItemDialog(
     var unit by remember { mutableStateOf("عدد") }
     var qtyText by remember { mutableStateOf("1") }
     var priceText by remember { mutableStateOf("") }
-    var discountText by remember { mutableStateOf("0") }
+    var discountText by remember { mutableStateOf("") }
+    val moneyTransform = remember { ThousandSeparatorVisualTransformation() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -293,17 +296,21 @@ fun CustomLineItemDialog(
                 }
                 OutlinedTextField(
                     value = priceText,
-                    onValueChange = { priceText = it },
+                    onValueChange = { priceText = NumericFormatUtils.sanitizeDigits(it) },
                     label = { Text("قیمت واحد (تومان)") },
+                    placeholder = { Text("1,000,000") },
                     singleLine = true,
+                    visualTransformation = moneyTransform,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = discountText,
-                    onValueChange = { discountText = it },
+                    onValueChange = { discountText = NumericFormatUtils.sanitizeDigits(it) },
                     label = { Text("تخفیف ردیف (تومان)") },
+                    placeholder = { Text("0") },
                     singleLine = true,
+                    visualTransformation = moneyTransform,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -313,8 +320,8 @@ fun CustomLineItemDialog(
             Button(
                 onClick = {
                     val qty = ShamsiDateUtils.toEnglishDigits(qtyText).toDoubleOrNull() ?: 1.0
-                    val price = ShamsiDateUtils.toEnglishDigits(priceText).filter { it.isDigit() }.toLongOrNull() ?: 0L
-                    val disc = ShamsiDateUtils.toEnglishDigits(discountText).filter { it.isDigit() }.toLongOrNull() ?: 0L
+                    val price = NumericFormatUtils.parseLong(priceText)
+                    val disc = NumericFormatUtils.parseLong(discountText)
                     if (title.isNotBlank()) {
                         onAdd(title, unit, qty, price, disc)
                         onDismiss()
@@ -339,8 +346,9 @@ fun EditLineItemDialog(
 ) {
     var titleText by remember { mutableStateOf(lineItem.title) }
     var unitText by remember { mutableStateOf(lineItem.unit) }
-    var priceText by remember { mutableStateOf(lineItem.unitPrice.toString()) }
-    var discountText by remember { mutableStateOf(lineItem.lineDiscount.toString()) }
+    var priceText by remember { mutableStateOf(lineItem.unitPrice.takeIf { it > 0L }?.toString().orEmpty()) }
+    var discountText by remember { mutableStateOf(lineItem.lineDiscount.takeIf { it > 0L }?.toString().orEmpty()) }
+    val moneyTransform = remember { ThousandSeparatorVisualTransformation() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -363,17 +371,21 @@ fun EditLineItemDialog(
                 )
                 OutlinedTextField(
                     value = priceText,
-                    onValueChange = { priceText = it },
+                    onValueChange = { priceText = NumericFormatUtils.sanitizeDigits(it) },
                     label = { Text("قیمت واحد (تومان)") },
+                    placeholder = { Text("1,000,000") },
                     singleLine = true,
+                    visualTransformation = moneyTransform,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = discountText,
-                    onValueChange = { discountText = it },
+                    onValueChange = { discountText = NumericFormatUtils.sanitizeDigits(it) },
                     label = { Text("تخفیف این ردیف (تومان)") },
+                    placeholder = { Text("0") },
                     singleLine = true,
+                    visualTransformation = moneyTransform,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -382,8 +394,8 @@ fun EditLineItemDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val p = ShamsiDateUtils.toEnglishDigits(priceText).filter { it.isDigit() }.toLongOrNull() ?: lineItem.unitPrice
-                    val d = ShamsiDateUtils.toEnglishDigits(discountText).filter { it.isDigit() }.toLongOrNull() ?: 0L
+                    val p = NumericFormatUtils.parseLong(priceText, lineItem.unitPrice)
+                    val d = NumericFormatUtils.parseLong(discountText, 0L)
                     onSave(titleText, unitText, p, d)
                     onDismiss()
                 }

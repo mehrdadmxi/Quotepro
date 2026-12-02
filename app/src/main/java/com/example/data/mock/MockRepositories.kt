@@ -1,5 +1,6 @@
 package com.example.data.mock
 
+import com.example.core.util.PasswordStrengthValidator
 import com.example.core.util.ShamsiDateUtils
 import com.example.data.local.LocalAccountStorage
 import com.example.data.local.StoredUserWorkspace
@@ -14,6 +15,8 @@ import com.example.domain.model.StoreProfile
 import com.example.domain.model.SubscriptionPlan
 import com.example.domain.model.SubscriptionState
 import com.example.domain.model.UserSession
+import com.example.domain.repository.AdminAccountSummary
+import com.example.domain.repository.AdminRepository
 import com.example.domain.repository.AuthRepository
 import com.example.domain.repository.CatalogRepository
 import com.example.domain.repository.CustomerRepository
@@ -34,26 +37,94 @@ import java.util.concurrent.atomic.AtomicInteger
  * هماهنگ‌کننده فضای کاری مجزا برای هر کاربر ثبت‌نام‌شده.
  * در اندروید داده‌ها در SharedPreferences ذخیره می‌شوند و در تست‌های واحد در حافظه کار می‌کنند.
  */
-class WorkspaceCoordinator(private val storage: LocalAccountStorage? = null) {
+class WorkspaceCoordinator(
+    private val storage: LocalAccountStorage? = null,
+    private val nowProvider: () -> Long = { System.currentTimeMillis() }
+) {
     private val workspaces = mutableMapOf<String, StoredUserWorkspace>()
     private var activeUserId: String? = null
 
     val sessionFlow = MutableStateFlow<UserSession?>(null)
+    val expiredAccountNoticeFlow = MutableStateFlow<String?>(null)
     val storeProfileFlow = MutableStateFlow(StoreProfile())
     val customersFlow = MutableStateFlow<List<Customer>>(emptyList())
     val catalogFlow = MutableStateFlow<List<CatalogItem>>(emptyList())
     val documentsFlow = MutableStateFlow<List<QuoteDocument>>(emptyList())
     val subscriptionFlow = MutableStateFlow(SubscriptionState())
+    val adminAccountsFlow = MutableStateFlow<List<AdminAccountSummary>>(emptyList())
     val sequenceCounter = AtomicInteger(1001)
 
     init {
         if (storage != null) {
             workspaces.putAll(storage.loadAllWorkspaces())
+            purgeInactiveAccounts()
             val savedUid = storage.getActiveUserId()
             if (savedUid != null && workspaces.containsKey(savedUid)) {
-                activateWorkspace(savedUid)
+                touchAndActivateWorkspace(savedUid)
             }
         }
+        refreshAdminAccounts()
+    }
+
+    /**
+     * حذف خودکار حساب‌های غیرفعال که بیش از ۱ سال (۳۶۵ روز) وارد پروژه نشده‌اند.
+     */
+    fun purgeInactiveAccounts(nowMillis: Long = nowProvider()): Int {
+        val expiredEntries = workspaces.values.filter { ws ->
+            !ws.isAdmin &&
+                ws.normalizedKey != ADMIN_PHONE_KEY &&
+                nowMillis - ws.lastLoginAtMillis >= INACTIVITY_EXPIRY_MILLIS
+        }
+        if (expiredEntries.isEmpty()) return 0
+
+        val activeExpired = activeUserId != null && expiredEntries.any { it.userId == activeUserId }
+        expiredEntries.forEach { removed ->
+            workspaces.remove(removed.userId)
+        }
+        expiredEntries.forEach { removed ->
+            storage?.deleteWorkspaceAssets(removed, workspaces.values)
+        }
+        if (activeExpired) {
+            clearActiveSessionInMemory()
+            storage?.setActiveUserId(null)
+            expiredAccountNoticeFlow.value =
+                "حساب کاربری شما به دلیل عدم ورود به مدت یک سال (۳۶۵ روز) به‌صورت خودکار حذف شد."
+        }
+        storage?.saveAllWorkspaces(workspaces)
+        refreshAdminAccounts()
+        return expiredEntries.size
+    }
+
+    private fun clearActiveSessionInMemory() {
+        activeUserId = null
+        sessionFlow.value = null
+        storeProfileFlow.value = StoreProfile()
+        customersFlow.value = emptyList()
+        catalogFlow.value = emptyList()
+        documentsFlow.value = emptyList()
+        subscriptionFlow.value = SubscriptionState()
+        sequenceCounter.set(1001)
+    }
+
+    private fun refreshAdminAccounts() {
+        adminAccountsFlow.value = workspaces.values
+            .sortedWith(compareByDescending<StoredUserWorkspace> { it.isAdmin }.thenByDescending { it.documents.size })
+            .map { ws ->
+                AdminAccountSummary(
+                    userId = ws.userId,
+                    fullName = ws.fullName,
+                    phoneOrEmail = ws.phoneOrEmail,
+                    storeName = ws.storeProfile.storeName,
+                    guildName = ws.storeProfile.guildName,
+                    documentsCount = ws.documents.size,
+                    customersCount = ws.customers.size,
+                    subscriptionState = ws.subscriptionState,
+                    isAdmin = ws.isAdmin,
+                    createdAtShamsi = ws.createdAtShamsi,
+                    lastLoginAtShamsi = ws.lastLoginAtShamsi,
+                    lastLoginAtMillis = ws.lastLoginAtMillis
+                )
+            }
     }
 
     private fun normalizeKey(phoneOrEmail: String): String =
@@ -64,9 +135,21 @@ class WorkspaceCoordinator(private val storage: LocalAccountStorage? = null) {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    private fun activateWorkspace(userId: String) {
-        val ws = workspaces[userId] ?: return
-        activeUserId = userId
+    private fun touchAndActivateWorkspace(userId: String) {
+        val existing = workspaces[userId] ?: return
+        val nowMillis = nowProvider()
+        val todayStr = ShamsiDateUtils.today().toNumericString()
+        val updated = existing.copy(
+            lastLoginAtMillis = nowMillis,
+            lastLoginAtShamsi = todayStr
+        )
+        workspaces[userId] = updated
+        storage?.saveAllWorkspaces(workspaces)
+        activateWorkspace(updated)
+    }
+
+    private fun activateWorkspace(ws: StoredUserWorkspace) {
+        activeUserId = ws.userId
         sessionFlow.value = ws.toUserSession()
         storeProfileFlow.value = ws.storeProfile
         customersFlow.value = ws.customers
@@ -74,22 +157,29 @@ class WorkspaceCoordinator(private val storage: LocalAccountStorage? = null) {
         documentsFlow.value = ws.documents
         subscriptionFlow.value = ws.subscriptionState
         sequenceCounter.set(ws.nextSequence.coerceAtLeast(1001))
-        storage?.setActiveUserId(userId)
+        storage?.setActiveUserId(ws.userId)
     }
 
     fun persistCurrentWorkspace() {
         val uid = activeUserId ?: return
         val existing = workspaces[uid] ?: return
-        workspaces[uid] = existing.copy(
+        val nowMillis = nowProvider()
+        val todayStr = ShamsiDateUtils.today().toNumericString()
+        val updated = existing.copy(
             storeProfile = storeProfileFlow.value,
             customers = customersFlow.value,
             catalogItems = catalogFlow.value,
             documents = documentsFlow.value,
             nextSequence = sequenceCounter.get(),
             subscriptionState = subscriptionFlow.value,
-            lastQuotaDay = ShamsiDateUtils.today().toNumericString()
+            lastQuotaDay = todayStr,
+            lastLoginAtMillis = maxOf(existing.lastLoginAtMillis, nowMillis),
+            lastLoginAtShamsi = todayStr
         )
+        workspaces[uid] = updated
+        sessionFlow.value = updated.toUserSession()
         storage?.saveAllWorkspaces(workspaces)
+        refreshAdminAccounts()
     }
 
     fun copyMediaToStorage(uriString: String?, prefix: String): String? {
@@ -104,15 +194,26 @@ class WorkspaceCoordinator(private val storage: LocalAccountStorage? = null) {
         phoneOrEmail: String,
         password: String
     ): Result<UserSession> {
+        purgeInactiveAccounts()
+
         val cleanName = fullName.trim()
         val cleanStore = storeName.trim()
         val cleanGuild = guildName.trim()
         val cleanContact = phoneOrEmail.trim()
         val key = normalizeKey(cleanContact)
 
-        if (cleanName.isBlank() || cleanStore.isBlank() || cleanGuild.isBlank() || key.isBlank() || password.length < 4) {
+        if (cleanName.isBlank() || cleanStore.isBlank() || cleanGuild.isBlank() || key.isBlank()) {
             return Result.failure(
-                IllegalArgumentException("لطفاً نام مدیر، نام فروشگاه، نام صنف، شماره تماس/ایمیل و رمز عبور (حداقل ۴ کاراکتر) را وارد کنید.")
+                IllegalArgumentException("لطفاً نام مدیر، نام فروشگاه، نام صنف و شماره تماس/ایمیل را کامل وارد کنید.")
+            )
+        }
+        val passwordCheck = PasswordStrengthValidator.validate(password)
+        if (passwordCheck.isFailure) {
+            return Result.failure(passwordCheck.exceptionOrNull()!!)
+        }
+        if (key == ADMIN_PHONE_KEY) {
+            return Result.failure(
+                IllegalArgumentException("این شماره تماس متعلق به مدیریت سیستم است و قابل ثبت‌نام مجدد نیست.")
             )
         }
         if (workspaces.values.any { it.normalizedKey == key }) {
@@ -121,7 +222,9 @@ class WorkspaceCoordinator(private val storage: LocalAccountStorage? = null) {
             )
         }
 
-        val uid = "usr_${System.currentTimeMillis()}"
+        val nowMillis = nowProvider()
+        val todayStr = ShamsiDateUtils.today().toNumericString()
+        val uid = "usr_${nowMillis}"
         val ws = StoredUserWorkspace(
             userId = uid,
             fullName = cleanName,
@@ -134,39 +237,157 @@ class WorkspaceCoordinator(private val storage: LocalAccountStorage? = null) {
                 ownerName = cleanName,
                 mobile = cleanContact,
                 defaultNotes = ""
-            )
+            ),
+            lastQuotaDay = todayStr,
+            isAdmin = false,
+            createdAtMillis = nowMillis,
+            createdAtShamsi = todayStr,
+            lastLoginAtMillis = nowMillis,
+            lastLoginAtShamsi = todayStr
         )
         workspaces[uid] = ws
-        activateWorkspace(uid)
+        expiredAccountNoticeFlow.value = null
+        activateWorkspace(ws)
         storage?.saveAllWorkspaces(workspaces)
+        refreshAdminAccounts()
         return Result.success(ws.toUserSession())
     }
 
     fun signIn(phoneOrEmail: String, password: String): Result<UserSession> {
         val key = normalizeKey(phoneOrEmail)
-        if (key.isBlank() || password.length < 4) {
-            return Result.failure(IllegalArgumentException("شماره موبایل/ایمیل و رمز عبور حداقل ۴ کاراکتر را وارد کنید."))
+        if (key.isBlank()) {
+            return Result.failure(IllegalArgumentException("لطفاً شماره موبایل یا ایمیل را وارد کنید."))
         }
+        val passwordCheck = PasswordStrengthValidator.validate(password)
+        if (passwordCheck.isFailure) {
+            return Result.failure(passwordCheck.exceptionOrNull()!!)
+        }
+
+        val nowMillis = nowProvider()
+        if (key == ADMIN_PHONE_KEY) {
+            if (hashPassword(password) != ADMIN_PASSWORD_SHA256) {
+                return Result.failure(IllegalArgumentException("رمز عبور پنل مدیریت نادرست است."))
+            }
+            purgeInactiveAccounts(nowMillis)
+            val todayStr = ShamsiDateUtils.today().toNumericString()
+            val adminWs = workspaces.values.firstOrNull { it.normalizedKey == ADMIN_PHONE_KEY }
+                ?: StoredUserWorkspace(
+                    userId = ADMIN_USER_ID,
+                    fullName = "مدیریت سیستم QuotePro",
+                    phoneOrEmail = ADMIN_PHONE_KEY,
+                    normalizedKey = ADMIN_PHONE_KEY,
+                    passwordHash = ADMIN_PASSWORD_SHA256,
+                    storeProfile = StoreProfile(
+                        storeName = "مدیریت QuotePro",
+                        guildName = "مدیریت پلتفرم",
+                        ownerName = "ادمین سیستم",
+                        mobile = ADMIN_PHONE_KEY,
+                        defaultNotes = ""
+                    ),
+                    subscriptionState = SubscriptionState(
+                        activePlan = SubscriptionPlan.YEARLY,
+                        planExpiryShamsi = "نامحدود (ادمین)"
+                    ),
+                    isAdmin = true,
+                    createdAtMillis = nowMillis,
+                    createdAtShamsi = todayStr,
+                    lastLoginAtMillis = nowMillis,
+                    lastLoginAtShamsi = todayStr
+                )
+            val ensuredAdmin = adminWs.copy(
+                isAdmin = true,
+                lastLoginAtMillis = nowMillis,
+                lastLoginAtShamsi = todayStr
+            )
+            workspaces[ensuredAdmin.userId] = ensuredAdmin
+            expiredAccountNoticeFlow.value = null
+            storage?.saveAllWorkspaces(workspaces)
+            activateWorkspace(ensuredAdmin)
+            refreshAdminAccounts()
+            return Result.success(ensuredAdmin.toUserSession())
+        }
+
+        val candidateBeforePurge = workspaces.values.firstOrNull { it.normalizedKey == key }
+        val wasExpired = candidateBeforePurge != null &&
+            !candidateBeforePurge.isAdmin &&
+            nowMillis - candidateBeforePurge.lastLoginAtMillis >= INACTIVITY_EXPIRY_MILLIS
+
+        purgeInactiveAccounts(nowMillis)
+
+        if (wasExpired) {
+            return Result.failure(
+                IllegalStateException("حساب کاربری شما به دلیل عدم ورود به مدت یک سال (۳۶۵ روز) حذف شده است. لطفاً مجدداً ثبت‌نام کنید.")
+            )
+        }
+
         val matched = workspaces.values.firstOrNull { it.normalizedKey == key }
             ?: return Result.failure(IllegalArgumentException("حسابی با این مشخصات یافت نشد. لطفاً ابتدا ثبت‌نام کنید."))
         if (matched.passwordHash != hashPassword(password)) {
             return Result.failure(IllegalArgumentException("رمز عبور نادرست است."))
         }
-        activateWorkspace(matched.userId)
-        return Result.success(matched.toUserSession())
+        expiredAccountNoticeFlow.value = null
+        touchAndActivateWorkspace(matched.userId)
+        refreshAdminAccounts()
+        return Result.success(workspaces[matched.userId]!!.toUserSession())
+    }
+
+    fun adminUpdateUserPlan(targetUserId: String, plan: SubscriptionPlan): Result<Unit> {
+        if (sessionFlow.value?.isAdmin != true) {
+            return Result.failure(SecurityException("دسترسی غیرمجاز: فقط ادمین سیستم مجاز به تغییر اشتراک است."))
+        }
+        val target = workspaces[targetUserId]
+            ?: return Result.failure(IllegalArgumentException("کاربر مورد نظر یافت نشد."))
+        val expiry = when (plan) {
+            SubscriptionPlan.FREE -> "نامحدود (رایگان)"
+            SubscriptionPlan.MONTHLY -> ShamsiDateUtils.addDaysFromToday(30).toNumericString()
+            SubscriptionPlan.YEARLY -> ShamsiDateUtils.addDaysFromToday(365).toNumericString()
+        }
+        val updatedSub = target.subscriptionState.copy(
+            activePlan = plan,
+            planExpiryShamsi = expiry
+        )
+        workspaces[targetUserId] = target.copy(subscriptionState = updatedSub)
+        if (activeUserId == targetUserId) {
+            subscriptionFlow.value = updatedSub
+        }
+        storage?.saveAllWorkspaces(workspaces)
+        refreshAdminAccounts()
+        return Result.success(Unit)
+    }
+
+    fun adminResetUserQuota(targetUserId: String): Result<Unit> {
+        if (sessionFlow.value?.isAdmin != true) {
+            return Result.failure(SecurityException("دسترسی غیرمجاز: فقط ادمین سیستم مجاز به ریست سهمیه است."))
+        }
+        val target = workspaces[targetUserId]
+            ?: return Result.failure(IllegalArgumentException("کاربر مورد نظر یافت نشد."))
+        val updatedSub = target.subscriptionState.copy(finalizedTodayCount = 0)
+        workspaces[targetUserId] = target.copy(subscriptionState = updatedSub)
+        if (activeUserId == targetUserId) {
+            subscriptionFlow.value = updatedSub
+        }
+        storage?.saveAllWorkspaces(workspaces)
+        refreshAdminAccounts()
+        return Result.success(Unit)
+    }
+
+    fun clearExpiredAccountNotice() {
+        expiredAccountNoticeFlow.value = null
     }
 
     fun signOut() {
         persistCurrentWorkspace()
-        activeUserId = null
-        sessionFlow.value = null
-        storeProfileFlow.value = StoreProfile()
-        customersFlow.value = emptyList()
-        catalogFlow.value = emptyList()
-        documentsFlow.value = emptyList()
-        subscriptionFlow.value = SubscriptionState()
-        sequenceCounter.set(1001)
+        clearActiveSessionInMemory()
         storage?.setActiveUserId(null)
+    }
+
+    companion object {
+        const val ADMIN_PHONE_KEY = "09145827568"
+        const val INACTIVITY_EXPIRY_DAYS = 365L
+        const val INACTIVITY_EXPIRY_MILLIS = INACTIVITY_EXPIRY_DAYS * 24L * 60L * 60L * 1000L
+        private const val ADMIN_USER_ID = "admin_09145827568"
+        private const val ADMIN_PASSWORD_SHA256 =
+            "602e5691a815434ab897732898b68507d1ad0d4a042e44b0de78f2b208307c2a"
     }
 }
 
@@ -174,6 +395,11 @@ class MockAuthRepository(
     private val coordinator: WorkspaceCoordinator = WorkspaceCoordinator()
 ) : AuthRepository {
     override val session: StateFlow<UserSession?> = coordinator.sessionFlow.asStateFlow()
+    override val expiredAccountNotice: StateFlow<String?> = coordinator.expiredAccountNoticeFlow.asStateFlow()
+
+    override fun clearExpiredAccountNotice() {
+        coordinator.clearExpiredAccountNotice()
+    }
 
     override suspend fun signIn(phoneOrEmail: String, password: String): Result<UserSession> =
         coordinator.signIn(phoneOrEmail, password)
@@ -366,6 +592,10 @@ class MockSubscriptionRepository(
     }
 
     override suspend fun switchPlanPreview(plan: SubscriptionPlan) {
+        // اشتراک ماهانه و سالانه صرفاً پس از پرداخت آنلاین یا توسط پنل ادمین فعال می‌شوند.
+        if (plan != SubscriptionPlan.FREE && coordinator.sessionFlow.value?.isAdmin != true) {
+            return
+        }
         val expiry = when (plan) {
             SubscriptionPlan.FREE -> "نامحدود (پلن پایه)"
             SubscriptionPlan.MONTHLY -> ShamsiDateUtils.addDaysFromToday(30).toNumericString()
@@ -381,6 +611,18 @@ class MockSubscriptionRepository(
     }
 }
 
+class MockAdminRepository(
+    private val coordinator: WorkspaceCoordinator = WorkspaceCoordinator()
+) : AdminRepository {
+    override val accounts: StateFlow<List<AdminAccountSummary>> = coordinator.adminAccountsFlow.asStateFlow()
+
+    override suspend fun updateUserSubscription(targetUserId: String, plan: SubscriptionPlan): Result<Unit> =
+        coordinator.adminUpdateUserPlan(targetUserId, plan)
+
+    override suspend fun resetUserDailyQuota(targetUserId: String): Result<Unit> =
+        coordinator.adminResetUserQuota(targetUserId)
+}
+
 class PendingPdfExportService : PdfExportService {
     override val isAvailableInCurrentVersion: Boolean = false
     override suspend fun exportDocumentToPdf(document: QuoteDocument, store: StoreProfile): Result<String> {
@@ -391,13 +633,17 @@ class PendingPdfExportService : PdfExportService {
 class PendingOnlineVerificationService : OnlineVerificationLinkService {
     override val isAvailableInCurrentVersion: Boolean = false
     override suspend fun generateVerificationLink(documentId: String): Result<String> {
-        return Result.failure(UnsupportedOperationException("سرویس لینک تأیید آنلاین هنوز فعال نشده است."))
+        return Result.failure(UnsupportedOperationException("برای اشتراک‌گذاری سریع فاکتور از دکمه QR کد و ارسال استفاده کنید."))
     }
 }
 
 class PendingPaymentGatewayService : PaymentGatewayService {
     override val isAvailableInCurrentVersion: Boolean = false
     override suspend fun initiatePlanCheckout(plan: SubscriptionPlan): Result<String> {
-        return Result.failure(UnsupportedOperationException("درگاه پرداخت آنلاین هنوز به این نسخه متصل نشده است."))
+        return Result.failure(
+            UnsupportedOperationException(
+                "فعال‌سازی ${plan.titleFa} صرفاً پس از پرداخت آنلاین امکان‌پذیر است؛ درگاه پرداخت به‌زودی متصل می‌شود."
+            )
+        )
     }
 }

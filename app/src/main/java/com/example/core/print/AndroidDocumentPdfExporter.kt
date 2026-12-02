@@ -120,8 +120,19 @@ object AndroidDocumentPdfExporter {
             "background: linear-gradient(90deg, ${accentCss}66, #ffffff); color: #0f172a;"
         }
         val headerSubColor = if (template.isDarkHeader) "rgba(255,255,255,0.85)" else "#475569"
+        val badgeBgHex = if (template.isDarkHeader) template.accentHex else template.primaryHex
         val badgeBg = if (template.isDarkHeader) accentCss else primaryCss
-        val badgeFg = if (isLuxury && template.isDarkHeader) "#0f172a" else "#ffffff"
+        val badgeLum = run {
+            val r = ((badgeBgHex shr 16) and 0xFF) / 255.0
+            val g = ((badgeBgHex shr 8) and 0xFF) / 255.0
+            val b = (badgeBgHex and 0xFF) / 255.0
+            0.299 * r + 0.587 * g + 0.114 * b
+        }
+        val badgeFg = if (badgeLum > 0.55) {
+            if (isLuxury) "#0f172a" else primaryCss
+        } else {
+            "#ffffff"
+        }
 
         val fontFaceCss = if (!fontDataUri.isNullOrBlank()) {
             """

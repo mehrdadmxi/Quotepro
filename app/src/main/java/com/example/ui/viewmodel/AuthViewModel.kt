@@ -2,6 +2,8 @@ package com.example.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.util.PasswordStrengthEvaluation
+import com.example.core.util.PasswordStrengthValidator
 import com.example.di.QuoteProContainer
 import com.example.domain.model.UserSession
 import com.example.domain.repository.AuthRepository
@@ -21,6 +23,8 @@ data class AuthUiState(
     val guildName: String = "",
     val phoneOrEmail: String = "",
     val password: String = "",
+    val confirmPassword: String = "",
+    val passwordEvaluation: PasswordStrengthEvaluation = PasswordStrengthValidator.evaluate(""),
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -33,22 +37,54 @@ class AuthViewModel(
 ) : ViewModel() {
 
     val session: StateFlow<UserSession?> = authRepository.session
+    val expiredAccountNotice: StateFlow<String?> = authRepository.expiredAccountNotice
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     fun setRegisterMode(isRegister: Boolean) {
-        _uiState.update { it.copy(isRegisterMode = isRegister, errorMessage = null) }
+        _uiState.update {
+            it.copy(
+                isRegisterMode = isRegister,
+                confirmPassword = if (isRegister) it.confirmPassword else "",
+                errorMessage = null
+            )
+        }
     }
 
     fun onFullNameChange(value: String) = _uiState.update { it.copy(fullName = value, errorMessage = null) }
     fun onStoreNameChange(value: String) = _uiState.update { it.copy(storeName = value, errorMessage = null) }
     fun onGuildNameChange(value: String) = _uiState.update { it.copy(guildName = value, errorMessage = null) }
     fun onPhoneOrEmailChange(value: String) = _uiState.update { it.copy(phoneOrEmail = value, errorMessage = null) }
-    fun onPasswordChange(value: String) = _uiState.update { it.copy(password = value, errorMessage = null) }
+
+    fun onPasswordChange(value: String) = _uiState.update {
+        it.copy(
+            password = value,
+            passwordEvaluation = PasswordStrengthValidator.evaluate(value),
+            errorMessage = null
+        )
+    }
+
+    fun onConfirmPasswordChange(value: String) = _uiState.update {
+        it.copy(confirmPassword = value, errorMessage = null)
+    }
+
+    fun dismissExpiredAccountNotice() {
+        authRepository.clearExpiredAccountNotice()
+    }
 
     fun submitAuth() {
         val current = _uiState.value
+        val passwordCheck = PasswordStrengthValidator.validate(current.password)
+        if (passwordCheck.isFailure) {
+            _uiState.update { it.copy(errorMessage = passwordCheck.exceptionOrNull()?.message) }
+            return
+        }
+        if (current.isRegisterMode && current.password != current.confirmPassword) {
+            _uiState.update { it.copy(errorMessage = "رمز عبور و تکرار آن یکسان نیستند.") }
+            return
+        }
+
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             val result = if (current.isRegisterMode) {
@@ -66,10 +102,20 @@ class AuthViewModel(
                 )
             }
             _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    errorMessage = result.exceptionOrNull()?.message
-                )
+                if (result.isSuccess) {
+                    it.copy(
+                        password = "",
+                        confirmPassword = "",
+                        passwordEvaluation = PasswordStrengthValidator.evaluate(""),
+                        isLoading = false,
+                        errorMessage = null
+                    )
+                } else {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = result.exceptionOrNull()?.message
+                    )
+                }
             }
         }
     }

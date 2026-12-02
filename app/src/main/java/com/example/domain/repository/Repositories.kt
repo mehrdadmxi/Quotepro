@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface AuthRepository {
     val session: StateFlow<UserSession?>
+    val expiredAccountNotice: StateFlow<String?>
+    fun clearExpiredAccountNotice()
     suspend fun signIn(phoneOrEmail: String, password: String): Result<UserSession>
     suspend fun register(
         fullName: String,
@@ -106,4 +108,31 @@ interface OnlineVerificationLinkService {
 interface PaymentGatewayService {
     val isAvailableInCurrentVersion: Boolean
     suspend fun initiatePlanCheckout(plan: SubscriptionPlan): Result<String>
+}
+
+/**
+ * خلاصه اطلاعات یک کاربر/فروشگاه برای نمایش در پنل مدیریت (ادمین).
+ */
+data class AdminAccountSummary(
+    val userId: String,
+    val fullName: String,
+    val phoneOrEmail: String,
+    val storeName: String,
+    val guildName: String,
+    val documentsCount: Int,
+    val customersCount: Int,
+    val subscriptionState: SubscriptionState,
+    val isAdmin: Boolean,
+    val createdAtShamsi: String = "",
+    val lastLoginAtShamsi: String = "",
+    val lastLoginAtMillis: Long = 0L
+)
+
+/**
+ * قرارداد مخزن پنل ادمین جهت مشاهده کاربران و فعال‌سازی یا تغییر اشتراک آن‌ها.
+ */
+interface AdminRepository {
+    val accounts: StateFlow<List<AdminAccountSummary>>
+    suspend fun updateUserSubscription(targetUserId: String, plan: SubscriptionPlan): Result<Unit>
+    suspend fun resetUserDailyQuota(targetUserId: String): Result<Unit>
 }

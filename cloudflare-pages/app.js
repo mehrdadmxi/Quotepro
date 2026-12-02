@@ -8,6 +8,10 @@
 
   const ACCOUNTS_KEY = "quotepro_accounts_v2";
   const ACTIVE_USER_KEY = "quotepro_active_user_v2";
+  const ADMIN_IDENTITY = "09145827568";
+  const ADMIN_PASSWORD_HASH = "602e5691a815434ab897732898b68507d1ad0d4a042e44b0de78f2b208307c2a";
+  const INACTIVITY_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000;
+  const MIN_PASSWORD_LENGTH = 8;
 
   // --- ابزارهای کمکی تاریخ شمسی و ارقام فارسی ---
   const PERSIAN_DIGITS = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
@@ -26,8 +30,104 @@
       .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632));
   }
 
+  function sanitizeMoneyDigits(val) {
+    const raw = toEnDigits(String(val ?? "")).replace(/[^\d]/g, "");
+    if (!raw) return "";
+    return raw.replace(/^0+(?=\d)/, "");
+  }
+
+  function formatMoneyInput(val) {
+    const digits = sanitizeMoneyDigits(val);
+    if (!digits) return "";
+    return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  function parseMoneyInput(val) {
+    const digits = sanitizeMoneyDigits(val);
+    return digits ? Number(digits) : 0;
+  }
+
+  function hexLuminance(hex) {
+    const clean = String(hex || "").replace("#", "");
+    if (clean.length !== 6) return 0;
+    const r = parseInt(clean.slice(0, 2), 16) / 255;
+    const g = parseInt(clean.slice(2, 4), 16) / 255;
+    const b = parseInt(clean.slice(4, 6), 16) / 255;
+    return 0.299 * r + 0.587 * g + 0.114 * b;
+  }
+
   function normalizeIdentity(val) {
     return toEnDigits(String(val || "").trim().toLowerCase());
+  }
+
+  function evaluatePasswordStrength(password) {
+    const str = String(password || "");
+    const hasMinLength = str.length >= MIN_PASSWORD_LENGTH;
+    const hasUppercase = /[A-Z]/.test(str);
+    const hasLowercase = /[a-z]/.test(str);
+    const hasDigit = /[0-9]/.test(str);
+    const hasSpecialChar = /[^A-Za-z0-9\s]/.test(str);
+    const hasNoWhitespace = !/\s/.test(str);
+    const metCount = [hasMinLength, hasUppercase, hasLowercase, hasDigit, hasSpecialChar].filter(Boolean).length;
+    const isStrong = hasMinLength && hasUppercase && hasLowercase && hasDigit && hasSpecialChar && hasNoWhitespace;
+    const strengthLabel = !hasNoWhitespace
+      ? "نامعتبر (دارای فاصله)"
+      : metCount <= 2
+        ? "ضعیف"
+        : metCount <= 4
+          ? "متوسط"
+          : "قوی";
+    let firstError = null;
+    if (!str.length) firstError = "لطفاً رمز عبور را وارد کنید.";
+    else if (!hasNoWhitespace) firstError = "رمز عبور نباید شامل فاصله خالی باشد.";
+    else if (!hasMinLength) firstError = "رمز عبور باید حداقل ۸ کاراکتر باشد.";
+    else if (!hasUppercase) firstError = "رمز عبور باید حداقل یک حرف بزرگ انگلیسی (A-Z) داشته باشد.";
+    else if (!hasLowercase) firstError = "رمز عبور باید حداقل یک حرف کوچک انگلیسی (a-z) داشته باشد.";
+    else if (!hasDigit) firstError = "رمز عبور باید حداقل یک عدد (0-9) داشته باشد.";
+    else if (!hasSpecialChar) firstError = "رمز عبور باید حداقل یک کاراکتر خاص (مثل @ # $ ! %) داشته باشد.";
+
+    return {
+      hasMinLength,
+      hasUppercase,
+      hasLowercase,
+      hasDigit,
+      hasSpecialChar,
+      hasNoWhitespace,
+      metCount,
+      isStrong,
+      strengthLabel,
+      firstError
+    };
+  }
+
+  function renderPasswordChecklistHtml(password) {
+    const ev = evaluatePasswordStrength(password);
+    const pct = Math.round((ev.metCount / 5) * 100);
+    const color = !ev.hasNoWhitespace
+      ? "var(--red)"
+      : ev.isStrong
+        ? "var(--green)"
+        : ev.metCount >= 3
+          ? "var(--blue)"
+          : "var(--red)";
+    const rule = (ok, text) => `<div class="pwd-rule ${ok ? "ok" : "pending"}">${ok ? "✓" : "○"} ${text}</div>`;
+    return `
+      <div class="pwd-checklist">
+        <div class="row-between" style="font-size:0.78rem;">
+          <span style="color:var(--text-sec);">قدرت رمز عبور:</span>
+          <strong style="color:${color};">${ev.strengthLabel}</strong>
+        </div>
+        <div class="pwd-bar-track">
+          <div class="pwd-bar-fill" style="width:${pct}%;background:${color};"></div>
+        </div>
+        ${rule(ev.hasMinLength, "حداقل ۸ کاراکتر")}
+        ${rule(ev.hasUppercase, "حداقل یک حرف بزرگ انگلیسی (A-Z)")}
+        ${rule(ev.hasLowercase, "حداقل یک حرف کوچک انگلیسی (a-z)")}
+        ${rule(ev.hasDigit, "حداقل یک عدد (0-9)")}
+        ${rule(ev.hasSpecialChar, "حداقل یک نماد خاص (مثل @ # $ ! %)")}
+        ${!ev.hasNoWhitespace ? `<div class="pwd-rule err">✕ بدون فاصله خالی</div>` : ""}
+      </div>
+    `;
   }
 
   async function hashPassword(pass) {
@@ -62,6 +162,325 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
+  }
+
+  // --- مولد مستقل و آفلاین QR Code (استاندارد ISO/IEC 18004 - Byte Mode + ECC-M) ---
+  const QrCodeGen = (function () {
+    const SPECS = [
+      { v: 1, total: 16, ec: 10, g1b: 1, g1d: 16, g2b: 0, g2d: 0 },
+      { v: 2, total: 28, ec: 16, g1b: 1, g1d: 28, g2b: 0, g2d: 0 },
+      { v: 3, total: 44, ec: 26, g1b: 1, g1d: 44, g2b: 0, g2d: 0 },
+      { v: 4, total: 64, ec: 18, g1b: 2, g1d: 32, g2b: 0, g2d: 0 },
+      { v: 5, total: 86, ec: 24, g1b: 2, g1d: 43, g2b: 0, g2d: 0 },
+      { v: 6, total: 108, ec: 16, g1b: 4, g1d: 27, g2b: 0, g2d: 0 },
+      { v: 7, total: 124, ec: 18, g1b: 4, g1d: 31, g2b: 0, g2d: 0 },
+      { v: 8, total: 154, ec: 22, g1b: 2, g1d: 38, g2b: 2, g2d: 39 },
+      { v: 9, total: 182, ec: 22, g1b: 3, g1d: 36, g2b: 2, g2d: 37 },
+      { v: 10, total: 216, ec: 26, g1b: 4, g1d: 43, g2b: 1, g2d: 44 },
+      { v: 11, total: 254, ec: 30, g1b: 1, g1d: 50, g2b: 4, g2d: 51 },
+      { v: 12, total: 290, ec: 22, g1b: 6, g1d: 36, g2b: 2, g2d: 37 },
+      { v: 13, total: 334, ec: 22, g1b: 8, g1d: 37, g2b: 1, g2d: 38 },
+      { v: 14, total: 365, ec: 24, g1b: 4, g1d: 40, g2b: 5, g2d: 41 },
+      { v: 15, total: 415, ec: 24, g1b: 5, g1d: 41, g2b: 5, g2d: 42 }
+    ];
+    const ALIGN = [
+      [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
+      [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50],
+      [6, 30, 54], [6, 32, 58], [6, 34, 62], [6, 26, 46, 66], [6, 26, 48, 70]
+    ];
+    const GF_EXP = new Int32Array(512);
+    const GF_LOG = new Int32Array(256);
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      GF_EXP[i] = x;
+      GF_LOG[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11D;
+    }
+    for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+
+    const gfMul = (a, b) => (a === 0 || b === 0 ? 0 : GF_EXP[GF_LOG[a] + GF_LOG[b]]);
+
+    function rsDivisor(deg) {
+      const res = new Int32Array(deg);
+      res[deg - 1] = 1;
+      let root = 1;
+      for (let i = 0; i < deg; i++) {
+        for (let j = 0; j < deg; j++) {
+          res[j] = gfMul(res[j], root);
+          if (j + 1 < deg) res[j] ^= res[j + 1];
+        }
+        root = gfMul(root, 2);
+      }
+      return res;
+    }
+
+    function computeEcc(data, ecLen) {
+      const div = rsDivisor(ecLen);
+      const res = new Int32Array(ecLen);
+      for (let k = 0; k < data.length; k++) {
+        const factor = data[k] ^ res[0];
+        for (let i = 0; i < ecLen - 1; i++) res[i] = res[i + 1];
+        res[ecLen - 1] = 0;
+        for (let i = 0; i < ecLen; i++) res[i] ^= gfMul(div[i], factor);
+      }
+      return res;
+    }
+
+    function encodeUtf8Limited(text, maxBytes) {
+      const raw = new TextEncoder().encode(String(text || ""));
+      if (raw.length <= maxBytes) return raw;
+      return raw.slice(0, maxBytes);
+    }
+
+    function generateMatrix(text) {
+      const bytes = encodeUtf8Limited(text, 412);
+      const spec = SPECS.find((s) => {
+        const hdrBytes = s.v >= 10 ? 3 : 2;
+        return bytes.length <= s.total - hdrBytes;
+      }) || SPECS[SPECS.length - 1];
+
+      const totalBits = spec.total * 8;
+      const bits = [];
+      const pushBits = (val, len) => {
+        for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+      };
+      pushBits(0b0100, 4);
+      pushBits(bytes.length, spec.v >= 10 ? 16 : 8);
+      for (let i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
+      const term = Math.min(4, totalBits - bits.length);
+      for (let i = 0; i < term; i++) bits.push(0);
+      while (bits.length % 8 !== 0) bits.push(0);
+      const pads = [0xEC, 0x11];
+      let pi = 0;
+      while (bits.length < totalBits) {
+        pushBits(pads[pi % 2], 8);
+        pi++;
+      }
+
+      const dataCw = new Int32Array(spec.total);
+      for (let i = 0; i < spec.total; i++) {
+        let v = 0;
+        for (let b = 0; b < 8; b++) v = (v << 1) | bits[i * 8 + b];
+        dataCw[i] = v;
+      }
+
+      const blocks = [];
+      const eccs = [];
+      let off = 0;
+      for (let i = 0; i < spec.g1b; i++) {
+        const bl = dataCw.slice(off, off + spec.g1d);
+        off += spec.g1d;
+        blocks.push(bl);
+        eccs.push(computeEcc(bl, spec.ec));
+      }
+      for (let i = 0; i < spec.g2b; i++) {
+        const bl = dataCw.slice(off, off + spec.g2d);
+        off += spec.g2d;
+        blocks.push(bl);
+        eccs.push(computeEcc(bl, spec.ec));
+      }
+
+      const interleaved = [];
+      const maxLen = Math.max(spec.g1d, spec.g2d);
+      for (let i = 0; i < maxLen; i++) {
+        for (const bl of blocks) if (i < bl.length) interleaved.push(bl[i]);
+      }
+      for (let i = 0; i < spec.ec; i++) {
+        for (const ec of eccs) interleaved.push(ec[i]);
+      }
+
+      const size = spec.v * 4 + 17;
+      const modules = Array.from({ length: size }, () => new Uint8Array(size));
+      const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+
+      const setFn = (r, c, dark) => {
+        modules[r][c] = dark ? 1 : 0;
+        isFunc[r][c] = 1;
+      };
+
+      const drawFinder = (tr, lc) => {
+        for (let dr = -1; dr <= 7; dr++) {
+          for (let dc = -1; dc <= 7; dc++) {
+            const r = tr + dr, c = lc + dc;
+            if (r >= 0 && r < size && c >= 0 && c < size) {
+              const dist = Math.max(Math.abs(dr - 3), Math.abs(dc - 3));
+              setFn(r, c, dist !== 2 && dist !== 4);
+            }
+          }
+        }
+      };
+
+      for (let i = 0; i < size; i++) {
+        setFn(6, i, i % 2 === 0);
+        setFn(i, 6, i % 2 === 0);
+      }
+      drawFinder(0, 0);
+      drawFinder(0, size - 7);
+      drawFinder(size - 7, 0);
+
+      const ap = ALIGN[spec.v - 1];
+      for (const r of ap) {
+        for (const c of ap) {
+          const overlap = (r === 6 && c === 6) || (r === 6 && c === ap[ap.length - 1]) || (r === ap[ap.length - 1] && c === 6);
+          if (!overlap) {
+            for (let dr = -2; dr <= 2; dr++) {
+              for (let dc = -2; dc <= 2; dc++) {
+                setFn(r + dr, c + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+              }
+            }
+          }
+        }
+      }
+
+      for (let i = 0; i <= 8; i++) {
+        if (i !== 6) {
+          setFn(8, i, false);
+          setFn(i, 8, false);
+        }
+      }
+      for (let i = 0; i <= 7; i++) {
+        setFn(8, size - 1 - i, false);
+        if (i < 7) setFn(size - 1 - i, 8, false);
+      }
+      setFn(size - 8, 8, true);
+
+      if (spec.v >= 7) {
+        let rem = spec.v;
+        for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1F25);
+        const vbits = (spec.v << 12) | rem;
+        for (let i = 0; i < 18; i++) {
+          const bit = ((vbits >>> i) & 1) !== 0;
+          const a = size - 11 + (i % 3);
+          const b = Math.floor(i / 3);
+          setFn(a, b, bit);
+          setFn(b, a, bit);
+        }
+      }
+
+      const totBits = interleaved.length * 8;
+      let bi = 0, up = true, right = size - 1;
+      while (right >= 1) {
+        if (right === 6) right--;
+        for (let step = 0; step < size; step++) {
+          const r = up ? size - 1 - step : step;
+          for (let dx = 0; dx <= 1; dx++) {
+            const c = right - dx;
+            if (!isFunc[r][c]) {
+              let dark = 0;
+              if (bi < totBits) {
+                dark = (interleaved[bi >>> 3] >>> (7 - (bi & 7))) & 1;
+              }
+              modules[r][c] = dark;
+              bi++;
+            }
+          }
+        }
+        up = !up;
+        right -= 2;
+      }
+
+      const applyMask = (mask) => {
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (!isFunc[r][c]) {
+              let inv = false;
+              if (mask === 0) inv = (r + c) % 2 === 0;
+              else if (mask === 1) inv = r % 2 === 0;
+              else if (mask === 2) inv = c % 3 === 0;
+              else if (mask === 3) inv = (r + c) % 3 === 0;
+              else if (mask === 4) inv = (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+              else if (mask === 5) inv = ((r * c) % 2) + ((r * c) % 3) === 0;
+              else if (mask === 6) inv = (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+              else inv = (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+              if (inv) modules[r][c] ^= 1;
+            }
+          }
+        }
+      };
+
+      const drawFormat = (mask) => {
+        const d = mask & 7;
+        let rem = d;
+        for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+        const fbits = ((d << 10) | rem) ^ 0x5412;
+        for (let i = 0; i <= 5; i++) modules[8][i] = (fbits >>> i) & 1;
+        modules[8][7] = (fbits >>> 6) & 1;
+        modules[8][8] = (fbits >>> 7) & 1;
+        modules[7][8] = (fbits >>> 8) & 1;
+        for (let i = 9; i <= 14; i++) modules[14 - i][8] = (fbits >>> i) & 1;
+        for (let i = 0; i <= 7; i++) modules[size - 1 - i][8] = (fbits >>> i) & 1;
+        for (let i = 8; i <= 14; i++) modules[8][size - 15 + i] = (fbits >>> i) & 1;
+        modules[size - 8][8] = 1;
+      };
+
+      const penaltyScore = () => {
+        let p = 0;
+        for (let r = 0; r < size; r++) {
+          let rc = modules[r][0], rl = 1;
+          for (let c = 1; c < size; c++) {
+            if (modules[r][c] === rc) rl++;
+            else { if (rl >= 5) p += 3 + (rl - 5); rc = modules[r][c]; rl = 1; }
+          }
+          if (rl >= 5) p += 3 + (rl - 5);
+        }
+        for (let c = 0; c < size; c++) {
+          let rc = modules[0][c], rl = 1;
+          for (let r = 1; r < size; r++) {
+            if (modules[r][c] === rc) rl++;
+            else { if (rl >= 5) p += 3 + (rl - 5); rc = modules[r][c]; rl = 1; }
+          }
+          if (rl >= 5) p += 3 + (rl - 5);
+        }
+        for (let r = 0; r < size - 1; r++) {
+          for (let c = 0; c < size - 1; c++) {
+            const col = modules[r][c];
+            if (modules[r][c + 1] === col && modules[r + 1][c] === col && modules[r + 1][c + 1] === col) p += 3;
+          }
+        }
+        return p;
+      };
+
+      let bestMask = 0, bestPen = Infinity;
+      for (let m = 0; m < 8; m++) {
+        applyMask(m);
+        drawFormat(m);
+        const pen = penaltyScore();
+        if (pen < bestPen) { bestPen = pen; bestMask = m; }
+        applyMask(m);
+      }
+      applyMask(bestMask);
+      drawFormat(bestMask);
+
+      return { size, modules };
+    }
+
+    return { generateMatrix };
+  })();
+
+  function buildInvoiceQrPayload(doc, store) {
+    const totals = calcTotals(doc);
+    const expiry = addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7);
+    const statusMap = {
+      DRAFT: "پیش‌نویس",
+      FINALIZED: "نهایی‌شده",
+      SENT: "ارسال‌شده",
+      APPROVED: "تأییدشده",
+      CONVERTED: "تبدیل‌شده به فاکتور"
+    };
+    const lines = [
+      `QuotePro | ${doc.type === "INVOICE" ? "فاکتور فروش" : "پیش‌فاکتور"}`,
+      `شماره: ${doc.documentNumber}`,
+      store?.storeName ? `فروشنده: ${store.storeName}` : "",
+      store?.guildName ? `صنف: ${store.guildName}` : "",
+      `خریدار: ${doc.customer?.companyName ? `${doc.customer.companyName} (${doc.customer.fullName})` : (doc.customer?.fullName || "مشتری")}`,
+      doc.customer?.phone ? `تماس خریدار: ${doc.customer.phone}` : "",
+      `تاریخ: ${formatShamsi(doc.issueDate)} | اعتبار: ${formatShamsi(expiry)}`,
+      `اقلام: ${toFaDigits((doc.items || []).length)} ردیف`,
+      `مبلغ نهایی: ${formatToman(totals.grandTotal)}`,
+      `وضعیت: ${statusMap[doc.status] || doc.status || ""}`
+    ].filter(Boolean);
+    return lines.join("\n");
   }
 
   function gregorianToShamsi(gy, gm, gd) {
@@ -163,14 +582,28 @@
     { id: "tpl_luxury", nameFa: "تشریفاتی زغالی و طلایی", desc: "کادر دوخطی رسمی با نوار طلایی ویژه برندهای ممتاز", cat: "لوکس", primary: "#111827", accent: "#C99A2E", darkHeader: true }
   ];
 
-  function createEmptyWorkspace({ userId, fullName, storeName, guildName, phoneOrEmail, passwordHash }) {
+  function createEmptyWorkspace({ userId, fullName, storeName, guildName, phoneOrEmail, passwordHash, isAdmin = false, plan = "FREE" }) {
+    const nowMs = Date.now();
     const today = shamsiOffset(0);
+    const todayStr = formatShamsi(today);
     return {
       userId,
       identity: normalizeIdentity(phoneOrEmail),
       phoneOrEmail: String(phoneOrEmail || "").trim(),
       passwordHash,
-      session: { userId, fullName, phoneOrEmail: String(phoneOrEmail || "").trim() },
+      createdAtMillis: nowMs,
+      createdAtShamsi: todayStr,
+      lastLoginAtMillis: nowMs,
+      lastLoginAtShamsi: todayStr,
+      session: {
+        userId,
+        fullName,
+        phoneOrEmail: String(phoneOrEmail || "").trim(),
+        isAdmin: Boolean(isAdmin),
+        createdAtShamsi: todayStr,
+        lastLoginAtShamsi: todayStr,
+        lastLoginAtMillis: nowMs
+      },
       store: {
         storeName: storeName || "",
         guildName: guildName || "",
@@ -194,10 +627,10 @@
       documents: [],
       nextSeq: 1001,
       subscription: {
-        plan: "FREE",
+        plan,
         dailyFreeLimit: 1,
         finalizedToday: 0,
-        lastQuotaDay: formatShamsi(today)
+        lastQuotaDay: todayStr
       }
     };
   }
@@ -219,34 +652,111 @@
     } catch (_) {}
   }
 
+  function purgeInactiveAccounts(accounts, nowMs = Date.now(), activeUserId = localStorage.getItem(ACTIVE_USER_KEY)) {
+    const todayStr = formatShamsi(shamsiOffset(0));
+    let changed = false;
+    let activeExpired = false;
+    const remaining = [];
+
+    for (const acc of accounts) {
+      if (!acc) continue;
+      if (!Number.isFinite(acc.createdAtMillis)) {
+        acc.createdAtMillis = nowMs;
+        changed = true;
+      }
+      if (!acc.createdAtShamsi) {
+        acc.createdAtShamsi = todayStr;
+        changed = true;
+      }
+      if (!Number.isFinite(acc.lastLoginAtMillis)) {
+        acc.lastLoginAtMillis = acc.createdAtMillis || nowMs;
+        changed = true;
+      }
+      if (!acc.lastLoginAtShamsi) {
+        acc.lastLoginAtShamsi = acc.createdAtShamsi || todayStr;
+        changed = true;
+      }
+      const isSystemAdmin = acc.identity === ADMIN_IDENTITY && acc.session?.isAdmin === true;
+      const isExpired = !isSystemAdmin && (nowMs - acc.lastLoginAtMillis >= INACTIVITY_EXPIRY_MS);
+      if (isExpired) {
+        changed = true;
+        if (activeUserId && acc.userId === activeUserId) {
+          activeExpired = true;
+        }
+      } else {
+        remaining.push(acc);
+      }
+    }
+
+    if (activeExpired) {
+      try {
+        localStorage.removeItem(ACTIVE_USER_KEY);
+      } catch (_) {}
+    }
+    if (changed) {
+      saveAccounts(remaining);
+    }
+    return {
+      remaining,
+      activeExpired,
+      removedCount: accounts.length - remaining.length
+    };
+  }
+
+  let initialExpiredNotice = null;
+
   function loadActiveWorkspace() {
     const activeId = localStorage.getItem(ACTIVE_USER_KEY);
+    const nowMs = Date.now();
+    const { remaining, activeExpired } = purgeInactiveAccounts(loadAccounts(), nowMs, activeId);
+    if (activeExpired) {
+      initialExpiredNotice = "حساب کاربری شما به دلیل عدم ورود به مدت یک سال (۳۶۵ روز) به‌صورت خودکار حذف شد.";
+      return null;
+    }
     if (!activeId) return null;
-    const accounts = loadAccounts();
-    const acc = accounts.find((a) => a.userId === activeId);
+    const acc = remaining.find((a) => a.userId === activeId);
     if (!acc) return null;
+
     const todayStr = formatShamsi(shamsiOffset(0));
+    acc.lastLoginAtMillis = nowMs;
+    acc.lastLoginAtShamsi = todayStr;
+    if (acc.session) {
+      acc.session.isAdmin = acc.identity === ADMIN_IDENTITY && acc.session.isAdmin === true;
+      acc.session.createdAtShamsi = acc.createdAtShamsi || todayStr;
+      acc.session.lastLoginAtShamsi = todayStr;
+      acc.session.lastLoginAtMillis = nowMs;
+    }
     if (acc.subscription && acc.subscription.lastQuotaDay !== todayStr) {
       acc.subscription.finalizedToday = 0;
       acc.subscription.lastQuotaDay = todayStr;
-      saveAccounts(accounts);
     }
+    saveAccounts(remaining);
     return acc;
   }
 
   let state = loadActiveWorkspace();
 
   let ui = {
-    route: "dashboard", // dashboard | documents | customers | catalog | create | detail | templates | store | account
+    route: "dashboard", // dashboard | documents | customers | catalog | create | detail | templates | store | account | admin
     selectedDocId: null,
     templateTargetDocId: null,
     selectedTemplatePreviewId: null,
     authRegisterMode: false,
+    authForm: {
+      fullName: "",
+      storeName: "",
+      guildName: "",
+      phoneOrEmail: "",
+      password: "",
+      confirmPassword: ""
+    },
+    expiredNotice: initialExpiredNotice,
     docSearch: "",
     docFilter: "ALL",
     custSearch: "",
     catSearch: "",
     catFilter: "ALL",
+    adminSearch: "",
     draft: null,
     modal: null,
     aiLoading: false,
@@ -255,6 +765,17 @@
 
   function saveState() {
     if (!state) return;
+    const nowMs = Date.now();
+    const todayStr = formatShamsi(shamsiOffset(0));
+    state.createdAtMillis = state.createdAtMillis || nowMs;
+    state.createdAtShamsi = state.createdAtShamsi || todayStr;
+    state.lastLoginAtMillis = nowMs;
+    state.lastLoginAtShamsi = todayStr;
+    if (state.session) {
+      state.session.createdAtShamsi = state.createdAtShamsi;
+      state.session.lastLoginAtShamsi = todayStr;
+      state.session.lastLoginAtMillis = nowMs;
+    }
     const accounts = loadAccounts();
     const idx = accounts.findIndex((a) => a.userId === state.userId);
     if (idx >= 0) accounts[idx] = state;
@@ -390,6 +911,11 @@
       state.store.mobile ? `همراه: ${state.store.mobile}` : ""
     ].filter(Boolean).join(" | ");
 
+    const badgeBg = template.darkHeader ? template.accent : template.primary;
+    const badgeTextColor = hexLuminance(badgeBg) > 0.55
+      ? (isLuxury ? "#0F172A" : template.primary)
+      : "#FFFFFF";
+
     return `
       <div class="doc-sheet ${isFormal ? "is-formal" : ""}" style="border-color:${isLuxury ? template.accent : template.primary};">
         ${isFormal ? `<div class="doc-top-bar" style="background:${isLuxury ? template.accent : template.primary};"></div>` : ""}
@@ -403,7 +929,7 @@
             </div>
           </div>
           <div style="text-align:left;">
-            <span class="badge" style="border-radius:6px;padding:4px 12px;background:${template.darkHeader ? template.accent : template.primary};color:${isLuxury && template.darkHeader ? "#0f172a" : "#fff"};">
+            <span class="badge" style="border-radius:6px;padding:4px 12px;background:${badgeBg};color:${badgeTextColor};">
               ${doc.type === "INVOICE" ? "فاکتور فروش" : "پیش‌فاکتور"}
             </span>
             <div style="font-weight:700;margin-top:6px;font-size:0.86rem;">شماره: ${esc(doc.documentNumber)}</div>
@@ -480,6 +1006,8 @@
   // --- رندر صفحات ---
   function renderAuth() {
     const isReg = ui.authRegisterMode;
+    const af = ui.authForm || {};
+    const passVal = af.password || "";
     return `
       <div class="auth-wrap">
         <div class="card auth-card stack">
@@ -491,6 +1019,13 @@
             </div>
           </div>
 
+          ${ui.expiredNotice ? `
+            <div class="notice-warn" id="auth-expired-notice">
+              <span>${esc(ui.expiredNotice)}</span>
+              <button type="button" class="btn btn-outline" style="min-height:30px;padding:2px 8px;font-size:0.74rem;" data-action="dismiss-expired-notice">بستن</button>
+            </div>
+          ` : ""}
+
           <div class="grid-2">
             <button type="button" class="btn ${!isReg ? "btn-primary" : "btn-outline"}" data-action="auth-mode" data-mode="login">ورود به حساب</button>
             <button type="button" class="btn ${isReg ? "btn-primary" : "btn-outline"}" data-action="auth-mode" data-mode="register">ثبت‌نام فروشگاه</button>
@@ -500,27 +1035,44 @@
             ${isReg ? `
               <div class="field">
                 <label>نام و نام خانوادگی مدیر *</label>
-                <input class="input" name="fullName" placeholder="نام مدیر یا مسئول فروش" required />
+                <input class="input" name="fullName" value="${esc(af.fullName || "")}" placeholder="نام مدیر یا مسئول فروش" required />
               </div>
               <div class="field">
                 <label>نام فروشگاه یا شرکت *</label>
-                <input class="input" name="storeName" placeholder="نام کسب‌وکار شما" required />
+                <input class="input" name="storeName" value="${esc(af.storeName || "")}" placeholder="نام کسب‌وکار شما" required />
               </div>
               <div class="field">
                 <label>نام صنف / رسته شغلی *</label>
-                <input class="input" name="guildName" placeholder="مثلاً: تجهیزات اداری، تأسیسات، پوشاک..." required />
+                <input class="input" name="guildName" value="${esc(af.guildName || "")}" placeholder="مثلاً: تجهیزات اداری، تأسیسات، پوشاک..." required />
               </div>
             ` : ""}
             <div class="field">
               <label>شماره موبایل یا ایمیل *</label>
-              <input class="input" name="phoneOrEmail" placeholder="۰۹۱۲..." required />
+              <input class="input" name="phoneOrEmail" value="${esc(af.phoneOrEmail || "")}" placeholder="۰۹۱۲..." required />
             </div>
             <div class="field">
-              <label>رمز عبور *</label>
-              <input class="input" type="password" name="password" placeholder="حداقل ۴ کاراکتر" required />
+              <label>رمز عبور قوی *</label>
+              <input class="input" id="auth-password-input" type="password" name="password" value="${esc(passVal)}" placeholder="حداقل ۸ کاراکتر، حروف بزرگ و کوچک، عدد و نماد" required />
             </div>
-            <button type="submit" class="btn btn-primary btn-lg">${isReg ? "ایجاد حساب و ورود به پنل" : "ورود به پنل فروش"}</button>
+            <div id="auth-pwd-checklist">
+              ${(isReg || passVal.length > 0)
+                ? renderPasswordChecklistHtml(passVal)
+                : `<div class="page-sub">الزام رمز عبور قوی: حداقل ۸ کاراکتر شامل حروف بزرگ و کوچک انگلیسی، عدد و نماد (مثل @ # $ ! %).</div>`}
+            </div>
+            ${isReg ? `
+              <div class="field">
+                <label>تکرار رمز عبور *</label>
+                <input class="input" id="auth-confirm-password-input" type="password" name="confirmPassword" value="${esc(af.confirmPassword || "")}" placeholder="رمز عبور را مجدداً وارد کنید" required />
+              </div>
+            ` : ""}
+            <button type="submit" class="btn btn-primary btn-lg">${isReg ? "ثبت‌نام و ساخت پروفایل اختصاصی" : "ورود به پنل فروش"}</button>
           </form>
+
+          <div class="page-sub" style="line-height:1.55;">
+            ${isReg
+              ? "با ثبت‌نام، پروفایل اختصاصی فروشگاه شما (لوگو، مهر، امضا و اسناد) ساخته و ذخیره می‌شود. حساب‌هایی که ۱ سال (۳۶۵ روز) وارد پروژه نشوند به‌صورت خودکار حذف خواهند شد."
+              : "برای حفظ امنیت حساب‌ها، ورود نیز نیازمند رمز عبور قوی است. حساب‌های غیرفعال به مدت ۱ سال (۳۶۵ روز) به‌صورت خودکار حذف می‌شوند."}
+          </div>
 
           <a href="./quotepro.apk" class="btn btn-outline" download="QuotePro.apk">دانلود نسخه اندروید (QuotePro.apk)</a>
         </div>
@@ -881,8 +1433,8 @@
 
           <div style="border:1px dashed var(--blue);border-radius:12px;padding:12px;background:#fafcff;">
             <div class="page-sub" style="margin-bottom:8px;">افزودن ردیف با تایپ دستی:</div>
-            <div class="grid-4">
-              <div class="field">
+            <div class="quick-add-grid">
+              <div class="field quick-title-field">
                 <label>شرح کالا یا خدمت *</label>
                 <input class="input" id="quick-manual-title" list="draft-catalog-datalist" placeholder="نام کالا یا خدمت را تایپ کنید..." value="${esc(d.quickItemTitle || "")}" />
                 <datalist id="draft-catalog-datalist">
@@ -897,10 +1449,10 @@
                 <label>واحد</label>
                 <input class="input" id="quick-manual-unit" placeholder="عدد" value="${esc(d.quickItemUnit || "عدد")}" />
               </div>
-              <div class="field">
-                <label>قیمت واحد (تومان)</label>
+              <div class="field quick-price-field">
+                <label>فی / قیمت واحد (تومان)</label>
                 <div style="display:flex;gap:6px;">
-                  <input class="input" id="quick-manual-price" type="number" placeholder="۰" value="${esc(d.quickItemPrice ?? "")}" />
+                  <input class="input money-input" id="quick-manual-price" type="text" inputmode="numeric" placeholder="0" value="${esc(formatMoneyInput(d.quickItemPrice ?? ""))}" />
                   <button type="button" class="btn btn-primary" data-action="add-typed-line" style="white-space:nowrap;">+ افزودن</button>
                 </div>
               </div>
@@ -920,9 +1472,9 @@
                 </div>
                 <div class="grid-4">
                   <div class="field"><label>تعداد</label><input class="input line-edit" data-id="${esc(it.id)}" data-field="quantity" type="number" step="0.5" value="${esc(it.quantity)}" /></div>
-                  <div class="field"><label>قیمت واحد (تومان)</label><input class="input line-edit" data-id="${esc(it.id)}" data-field="unitPrice" type="number" value="${esc(it.unitPrice)}" /></div>
-                  <div class="field"><label>تخفیف ردیف</label><input class="input line-edit" data-id="${esc(it.id)}" data-field="lineDiscount" type="number" value="${esc(it.lineDiscount)}" /></div>
-                  <div class="field"><label>جمع خالص</label><div style="padding:10px 4px;font-weight:800;color:var(--blue);">${formatToman(Math.max(0, Math.round(it.quantity * it.unitPrice) - (it.lineDiscount || 0)))}</div></div>
+                  <div class="field"><label>فی (تومان)</label><input class="input money-input line-edit" data-id="${esc(it.id)}" data-field="unitPrice" type="text" inputmode="numeric" value="${esc(formatMoneyInput(it.unitPrice || ""))}" /></div>
+                  <div class="field"><label>تخفیف ردیف (تومان)</label><input class="input money-input line-edit" data-id="${esc(it.id)}" data-field="lineDiscount" type="text" inputmode="numeric" value="${esc(formatMoneyInput(it.lineDiscount || ""))}" /></div>
+                  <div class="field"><label>جمع خالص</label><div class="line-net-total" data-id="${esc(it.id)}" style="padding:10px 4px;font-weight:800;color:var(--blue);">${formatToman(Math.max(0, Math.round(it.quantity * it.unitPrice) - (it.lineDiscount || 0)))}</div></div>
                 </div>
               </div>
             `).join("") || `<div class="page-sub">هنوز کالا یا خدمتی به این سند اضافه نشده است.</div>`}
@@ -931,9 +1483,9 @@
 
         <div class="card stack">
           <div class="grid-4">
-            <div class="field"><label>تخفیف کل (تومان)</label><input class="input" id="draft-discount" type="number" value="${esc(d.invoiceDiscount)}" /></div>
+            <div class="field"><label>تخفیف کل (تومان)</label><input class="input money-input" id="draft-discount" type="text" inputmode="numeric" placeholder="0" value="${esc(formatMoneyInput(d.invoiceDiscount || ""))}" /></div>
             <div class="field"><label>مالیات (٪)</label><input class="input" id="draft-tax" type="number" step="0.5" value="${esc(d.taxPercent)}" /></div>
-            <div class="field"><label>هزینه جانبی (تومان)</label><input class="input" id="draft-fee" type="number" value="${esc(d.extraFee)}" /></div>
+            <div class="field"><label>هزینه جانبی (تومان)</label><input class="input money-input" id="draft-fee" type="text" inputmode="numeric" placeholder="0" value="${esc(formatMoneyInput(d.extraFee || ""))}" /></div>
             <div class="field">
               <label>قالب رسمی سند</label>
               <select class="select" id="draft-template">
@@ -955,11 +1507,11 @@
         </div>
 
         <div class="card" style="background:var(--blue-soft);border-color:#bfdbfe;">
-          <div class="row-between"><span>جمع اقلام:</span><strong>${formatToman(totals.subAfterLine)}</strong></div>
-          <div class="row-between"><span>مالیات (${toFaDigits(d.taxPercent)}٪):</span><strong>${formatToman(totals.taxAmount)}</strong></div>
+          <div class="row-between"><span>جمع اقلام:</span><strong id="draft-sub-total">${formatToman(totals.subAfterLine)}</strong></div>
+          <div class="row-between"><span>مالیات (${toFaDigits(d.taxPercent)}٪):</span><strong id="draft-tax-total">${formatToman(totals.taxAmount)}</strong></div>
           <div class="row-between" style="font-size:1.05rem;color:var(--navy);margin-top:6px;">
             <strong>مبلغ نهایی قابل پرداخت:</strong>
-            <strong>${formatToman(totals.grandTotal)}</strong>
+            <strong id="draft-grand-total">${formatToman(totals.grandTotal)}</strong>
           </div>
         </div>
 
@@ -1039,6 +1591,7 @@
             <p class="page-sub">قالب فعال: ${esc(tpl.nameFa)}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" data-action="open-doc-qr">QR کد و اشتراک‌گذاری</button>
             <button class="btn btn-navy" data-action="print-doc">چاپ / ذخیره PDF فارسی</button>
             <button class="btn btn-outline" data-nav="documents">بازگشت به فهرست</button>
           </div>
@@ -1054,6 +1607,7 @@
             ${doc.status === "DRAFT" ? `<button class="btn btn-primary" data-doc-action="finalize">نهایی‌سازی سند</button>` : ""}
             ${doc.status !== "APPROVED" && doc.status !== "CONVERTED" ? `<button class="btn btn-green" data-doc-action="approve">تأیید مشتری</button>` : ""}
             ${doc.type === "PROFORMA" ? `<button class="btn btn-navy" data-doc-action="convert">تبدیل به فاکتور فروش</button>` : ""}
+            <button class="btn btn-primary" data-action="open-doc-qr">ایجاد QR کد و ارسال فاکتور</button>
             <button class="btn btn-primary" data-action="ai-customer-msg" ${ui.aiLoading ? "disabled" : ""}>${ui.aiLoading ? "در حال نگارش پیام..." : "نگارش پیام مشتری با هوش مصنوعی"}</button>
             <button class="btn btn-danger" data-doc-action="delete">حذف سند</button>
           </div>
@@ -1150,8 +1704,14 @@
           <div>
             <h1 class="page-title">تنظیمات حساب و اشتراک</h1>
             <p class="page-sub">${esc(state.session?.fullName)} (${esc(state.session?.phoneOrEmail)}) • ${esc(state.store.storeName)} ${state.store.guildName ? `(${esc(state.store.guildName)})` : ""}</p>
+            <p class="page-sub">
+              ${state.createdAtShamsi ? `تاریخ ثبت‌نام: ${esc(state.createdAtShamsi)} • ` : ""}${state.lastLoginAtShamsi ? `آخرین ورود: ${esc(state.lastLoginAtShamsi)} • ` : ""}${state.session?.isAdmin ? "نگهداری دائمی (حساب مدیر سیستم)" : "پروفایل اختصاصی ذخیره شده است (حذف خودکار در صورت عدم ورود به مدت ۱ سال)"}
+            </p>
           </div>
-          <button class="btn btn-danger" data-action="logout">خروج از حساب</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${state.session?.isAdmin ? `<button class="btn btn-navy" data-nav="admin">ورود به پنل ادمین</button>` : ""}
+            <button class="btn btn-danger" data-action="logout">خروج از حساب</button>
+          </div>
         </div>
 
         <div class="card stack">
@@ -1163,6 +1723,9 @@
             ${sub.plan === "FREE"
               ? `تعداد اسناد باقیمانده امروز: ${toFaDigits(rem)} از ۱ سند`
               : "نهایی‌سازی اسناد در حساب شما نامحدود است."}
+          </div>
+          <div class="page-sub" style="background:var(--amber-soft);color:var(--amber);padding:8px 12px;border-radius:8px;">
+            فعال‌سازی اشتراک‌های ماهانه و سالانه منوط به پرداخت آنلاین از طریق درگاه بانکی است (درگاه پرداخت به‌زودی متصل می‌شود).
           </div>
         </div>
 
@@ -1176,7 +1739,9 @@
               <div class="page-sub">${p.desc}</div>
               ${sub.plan === p.id
                 ? `<span style="color:var(--green);font-weight:700;">طرح فعال فعلی</span>`
-                : `<button class="btn btn-outline" data-switch-plan="${p.id}">انتخاب این طرح</button>`}
+                : p.id === "FREE"
+                  ? `<span class="page-sub">طرح پایه پیش‌فرض سیستم</span>`
+                  : `<button class="btn btn-primary" data-pay-plan="${p.id}">فعال‌سازی با پرداخت آنلاین (به‌زودی)</button>`}
             </div>
           `).join("")}
         </div>
@@ -1187,6 +1752,99 @@
             <div class="page-sub">دریافت فایل نصبی اندروید با تمام امکانات رسمی صدور فاکتور</div>
           </div>
           <a class="btn btn-navy" href="./quotepro.apk" download="QuotePro.apk">دانلود فایل نصبی اندروید (.apk)</a>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderAdminPanel() {
+    if (!state.session?.isAdmin) {
+      return `
+        <div class="card stack">
+          <strong>دسترسی غیرمجاز</strong>
+          <p class="page-sub">این بخش فقط مخصوص مدیر سیستم است.</p>
+          <button class="btn btn-outline" data-nav="dashboard">بازگشت به داشبورد</button>
+        </div>
+      `;
+    }
+
+    const { remaining: accounts } = purgeInactiveAccounts(loadAccounts(), Date.now(), state.userId);
+    const q = normalizeIdentity(ui.adminSearch || "");
+    const filtered = accounts.filter((acc) => {
+      if (!q) return true;
+      return normalizeIdentity(acc.phoneOrEmail).includes(q)
+        || normalizeIdentity(acc.store?.storeName).includes(q)
+        || normalizeIdentity(acc.store?.guildName).includes(q)
+        || normalizeIdentity(acc.session?.fullName).includes(q);
+    });
+    const paidCount = accounts.filter((a) => a.subscription?.plan === "MONTHLY" || a.subscription?.plan === "YEARLY").length;
+    const totalDocs = accounts.reduce((sum, a) => sum + (a.documents?.length || 0), 0);
+
+    return `
+      <div class="stack">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">پنل مدیریت سیستم و اشتراک کاربران</h1>
+            <p class="page-sub">مدیریت فروشگاه‌ها، فعال‌سازی اشتراک ماهانه/سالانه و بازنشانی سهمیه روزانه</p>
+          </div>
+          <button class="btn btn-outline" data-nav="dashboard">بازگشت به داشبورد</button>
+        </div>
+
+        <div class="grid-4">
+          <div class="card">
+            <div style="font-size:1.35rem;font-weight:800;color:var(--blue);">${toFaDigits(accounts.length)}</div>
+            <div class="page-sub">تعداد کل حساب‌ها</div>
+          </div>
+          <div class="card">
+            <div style="font-size:1.35rem;font-weight:800;color:var(--green);">${toFaDigits(paidCount)}</div>
+            <div class="page-sub">اشتراک‌های پولی فعال</div>
+          </div>
+          <div class="card">
+            <div style="font-size:1.35rem;font-weight:800;color:var(--navy);">${toFaDigits(totalDocs)}</div>
+            <div class="page-sub">کل اسناد صادرشده</div>
+          </div>
+          <div class="card">
+            <div style="font-size:1.1rem;font-weight:800;color:var(--amber);">فعال</div>
+            <div class="page-sub">وضعیت پنل ادمین</div>
+          </div>
+        </div>
+
+        <input class="input" id="admin-search-input" placeholder="جستجوی نام فروشگاه، صنف، مدیر یا شماره تماس..." value="${esc(ui.adminSearch || "")}" />
+
+        <div class="stack">
+          ${filtered.map((acc) => {
+            const plan = acc.subscription?.plan || "FREE";
+            const planLabel = plan === "YEARLY" ? "سالانه" : plan === "MONTHLY" ? "ماهانه" : "رایگان";
+            const planCls = plan === "FREE" ? "badge-draft" : "badge-approved";
+            const isSystemAdmin = acc.identity === ADMIN_IDENTITY;
+            return `
+              <div class="card stack">
+                <div class="row-between">
+                  <div>
+                    <strong>${esc(acc.store?.storeName || "بدون نام فروشگاه")}</strong>
+                    ${isSystemAdmin ? `<span class="badge badge-final">ادمین</span>` : ""}
+                    <div class="page-sub">${esc(acc.session?.fullName || "-")} • <span dir="ltr">${esc(acc.phoneOrEmail)}</span> ${acc.store?.guildName ? `• صنف: ${esc(acc.store.guildName)}` : ""}</div>
+                  </div>
+                  <span class="badge ${planCls}">طرح فعلی: ${planLabel}</span>
+                </div>
+
+                <div class="row-between" style="font-size:0.82rem;color:var(--text-sec);">
+                  <span>اسناد: ${toFaDigits((acc.documents || []).length)} • مشتریان: ${toFaDigits((acc.customers || []).length)}</span>
+                  <span>سهمیه مصرف‌شده امروز: ${toFaDigits(acc.subscription?.finalizedToday || 0)} از ${toFaDigits(acc.subscription?.dailyFreeLimit || 1)}</span>
+                </div>
+                <div class="page-sub">
+                  ثبت‌نام: ${esc(acc.createdAtShamsi || "-")} • آخرین ورود: ${esc(acc.lastLoginAtShamsi || "-")}
+                </div>
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn ${plan === "FREE" ? "btn-primary" : "btn-outline"}" style="min-height:36px;" data-admin-plan="FREE" data-user-id="${esc(acc.userId)}">رایگان</button>
+                  <button type="button" class="btn ${plan === "MONTHLY" ? "btn-primary" : "btn-outline"}" style="min-height:36px;" data-admin-plan="MONTHLY" data-user-id="${esc(acc.userId)}">فعال‌سازی ماهانه</button>
+                  <button type="button" class="btn ${plan === "YEARLY" ? "btn-primary" : "btn-outline"}" style="min-height:36px;" data-admin-plan="YEARLY" data-user-id="${esc(acc.userId)}">فعال‌سازی سالانه</button>
+                  <button type="button" class="btn btn-outline" style="min-height:36px;" data-admin-reset-quota="${esc(acc.userId)}">بازنشانی سهمیه امروز</button>
+                </div>
+              </div>
+            `;
+          }).join("") || `<div class="card">حسابی با این مشخصات یافت نشد.</div>`}
         </div>
       </div>
     `;
@@ -1232,7 +1890,7 @@
               </div>
               <div class="field"><label>عنوان *</label><input class="input" name="title" value="${esc(it.title || "")}" required /></div>
               <div class="grid-2">
-                <div class="field"><label>قیمت واحد (تومان) *</label><input class="input" name="unitPrice" type="number" value="${esc(it.unitPrice || "")}" required /></div>
+                <div class="field"><label>قیمت واحد (تومان) *</label><input class="input money-input" id="catalog-unit-price-input" name="unitPrice" type="text" inputmode="numeric" value="${esc(formatMoneyInput(it.unitPrice || ""))}" required /></div>
                 <div class="field"><label>واحد</label><input class="input" name="unit" value="${esc(it.unit || "عدد")}" /></div>
               </div>
               <div class="field"><label>کد SKU</label><input class="input" name="sku" value="${esc(it.sku || "")}" /></div>
@@ -1331,6 +1989,34 @@
         </div>
       `;
     }
+
+    if (ui.modal.type === "doc-qr") {
+      const doc = state.documents.find((d) => d.id === ui.modal.docId);
+      if (!doc) return "";
+      const totals = calcTotals(doc);
+      return `
+        <div class="modal-backdrop">
+          <div class="modal-box stack">
+            <div class="row-between">
+              <h3>QR کد و ارسال فاکتور ${esc(doc.documentNumber)}</h3>
+              <button type="button" class="btn btn-outline" data-action="close-modal">بستن</button>
+            </div>
+            <div class="qr-canvas-wrap">
+              <canvas id="doc-qr-canvas" width="320" height="320"></canvas>
+              <div style="text-align:center;">
+                <strong>${esc(state.store.storeName || "فروشگاه")}</strong>
+                <div class="page-sub">خریدار: ${esc(doc.customer?.fullName || "مشتری")} • مبلغ نهایی: ${formatToman(totals.grandTotal)}</div>
+              </div>
+            </div>
+            <div class="grid-2">
+              <button type="button" class="btn btn-primary" data-action="share-qr-image">ارسال / اشتراک‌گذاری تصویر QR</button>
+              <button type="button" class="btn btn-navy" data-action="download-qr-image">دانلود تصویر QR</button>
+            </div>
+            <button type="button" class="btn btn-outline" data-action="copy-qr-payload">کپی متن خلاصه فاکتور</button>
+          </div>
+        </div>
+      `;
+    }
     return "";
   }
 
@@ -1351,6 +2037,20 @@
       ["store", "فروشگاه"],
       ["account", "حساب"]
     ];
+    if (state.session?.isAdmin) {
+      navItems.push(["admin", "ادمین"]);
+    }
+
+    const mobileNavItems = [
+      ["dashboard", "داشبورد"],
+      ["documents", "اسناد"],
+      ["store", "فروشگاه"],
+      ["catalog", "کالاها"],
+      ["account", "حساب"]
+    ];
+    if (state.session?.isAdmin) {
+      mobileNavItems.push(["admin", "ادمین"]);
+    }
 
     let bodyHtml = "";
     switch (ui.route) {
@@ -1363,6 +2063,7 @@
       case "detail": bodyHtml = renderDocumentDetail(); break;
       case "templates": bodyHtml = renderTemplates(); break;
       case "account": bodyHtml = renderAccount(); break;
+      case "admin": bodyHtml = renderAdminPanel(); break;
       default: bodyHtml = renderDashboard();
     }
 
@@ -1388,7 +2089,7 @@
       </div>
 
       <nav class="mobile-nav">
-        ${[["dashboard", "داشبورد"], ["documents", "اسناد"], ["store", "فروشگاه"], ["catalog", "کالاها"], ["account", "حساب"]].map(([id, label]) => `
+        ${mobileNavItems.map(([id, label]) => `
           <button class="${ui.route === id ? "active" : ""}" data-nav="${id}">${label}</button>
         `).join("")}
       </nav>
@@ -1495,6 +2196,29 @@
       });
     });
 
+    document.querySelector("[data-action='dismiss-expired-notice']")?.addEventListener("click", () => {
+      ui.expiredNotice = null;
+      render();
+    });
+
+    document.querySelectorAll("#auth-form input").forEach((inp) => {
+      inp.addEventListener("input", (e) => {
+        const name = e.target.name;
+        if (name && ui.authForm) {
+          ui.authForm[name] = e.target.value;
+        }
+        if (name === "password") {
+          const checklistEl = document.getElementById("auth-pwd-checklist");
+          if (checklistEl) {
+            const val = e.target.value;
+            checklistEl.innerHTML = (ui.authRegisterMode || val.length > 0)
+              ? renderPasswordChecklistHtml(val)
+              : `<div class="page-sub">الزام رمز عبور قوی: حداقل ۸ کاراکتر شامل حروف بزرگ و کوچک انگلیسی، عدد و نماد (مثل @ # $ ! %).</div>`;
+          }
+        }
+      });
+    });
+
     document.querySelectorAll("[data-action='auth-mode']").forEach((el) => {
       el.addEventListener("click", () => {
         ui.authRegisterMode = el.getAttribute("data-mode") === "register";
@@ -1507,20 +2231,57 @@
       const fd = new FormData(e.target);
       const phoneOrEmail = String(fd.get("phoneOrEmail") || "").trim();
       const pass = String(fd.get("password") || "");
+      const confirmPass = String(fd.get("confirmPassword") || "");
       const identity = normalizeIdentity(phoneOrEmail);
 
-      if (!identity) return showToast("لطفاً شماره موبایل یا ایمیل را وارد کنید.");
-      if (pass.length < 4) return showToast("رمز عبور باید حداقل ۴ کاراکتر باشد.");
+      if (ui.authForm) {
+        ui.authForm.fullName = String(fd.get("fullName") ?? ui.authForm.fullName ?? "");
+        ui.authForm.storeName = String(fd.get("storeName") ?? ui.authForm.storeName ?? "");
+        ui.authForm.guildName = String(fd.get("guildName") ?? ui.authForm.guildName ?? "");
+        ui.authForm.phoneOrEmail = phoneOrEmail;
+        ui.authForm.password = pass;
+        ui.authForm.confirmPassword = confirmPass;
+      }
 
-      const accounts = loadAccounts();
+      if (!identity) return showToast("لطفاً شماره موبایل یا ایمیل را وارد کنید.");
+      const pwdEval = evaluatePasswordStrength(pass);
+      if (!pwdEval.isStrong) return showToast(pwdEval.firstError);
+
+      const nowMs = Date.now();
+      const rawAccounts = loadAccounts();
+      const candidateBeforePurge = rawAccounts.find((a) => a.identity === identity);
+      const wasExpired = Boolean(
+        candidateBeforePurge &&
+        !(candidateBeforePurge.identity === ADMIN_IDENTITY && candidateBeforePurge.session?.isAdmin === true) &&
+        (nowMs - (candidateBeforePurge.lastLoginAtMillis || candidateBeforePurge.createdAtMillis || nowMs) >= INACTIVITY_EXPIRY_MS)
+      );
+      const { remaining: accounts } = purgeInactiveAccounts(rawAccounts, nowMs, null);
       const passwordHash = await hashPassword(pass);
 
+      const clearAuthFormState = () => {
+        ui.expiredNotice = null;
+        ui.authForm = {
+          fullName: "",
+          storeName: "",
+          guildName: "",
+          phoneOrEmail: "",
+          password: "",
+          confirmPassword: ""
+        };
+      };
+
       if (ui.authRegisterMode) {
+        if (identity === ADMIN_IDENTITY) {
+          return showToast("این شماره متعلق به حساب مدیریت سیستم است و امکان ثبت‌نام آن وجود ندارد.");
+        }
         const fullName = String(fd.get("fullName") || "").trim();
         const storeName = String(fd.get("storeName") || "").trim();
         const guildName = String(fd.get("guildName") || "").trim();
         if (!fullName || !storeName || !guildName) {
           return showToast("نام مدیر، نام فروشگاه و نام صنف الزامی است.");
+        }
+        if (pass !== confirmPass) {
+          return showToast("رمز عبور و تکرار آن یکسان نیستند.");
         }
         if (accounts.some((a) => a.identity === identity)) {
           return showToast("حسابی با این شماره موبایل یا ایمیل قبلاً ثبت شده است.");
@@ -1531,14 +2292,50 @@
           storeName,
           guildName,
           phoneOrEmail,
-          passwordHash
+          passwordHash,
+          isAdmin: false,
+          plan: "FREE"
         });
         state = newWorkspace;
+        clearAuthFormState();
         saveState();
         ui.route = "dashboard";
         ui.draft = null;
-        showToast("حساب فروشگاه شما با موفقیت ساخته شد.");
+        showToast("پروفایل اختصاصی فروشگاه شما با موفقیت ساخته و ذخیره شد.");
       } else {
+        if (identity === ADMIN_IDENTITY) {
+          if (passwordHash !== ADMIN_PASSWORD_HASH) {
+            return showToast("رمز عبور مدیر سیستم نادرست است.");
+          }
+          let adminWorkspace = accounts.find((a) => a.identity === ADMIN_IDENTITY);
+          if (!adminWorkspace) {
+            adminWorkspace = createEmptyWorkspace({
+              userId: "usr_admin_09145827568",
+              fullName: "مدیریت سیستم QuotePro",
+              storeName: "مدیریت QuotePro",
+              guildName: "پنل مدیریت",
+              phoneOrEmail: ADMIN_IDENTITY,
+              passwordHash: ADMIN_PASSWORD_HASH,
+              isAdmin: true,
+              plan: "YEARLY"
+            });
+          } else {
+            adminWorkspace.session.isAdmin = true;
+            adminWorkspace.passwordHash = ADMIN_PASSWORD_HASH;
+          }
+          state = adminWorkspace;
+          clearAuthFormState();
+          saveState();
+          ui.route = "admin";
+          ui.draft = null;
+          showToast("خوش آمدید، ورود مدیر سیستم با موفقیت انجام شد.");
+          return;
+        }
+
+        if (wasExpired) {
+          return showToast("حساب کاربری شما به دلیل عدم ورود به مدت یک سال (۳۶۵ روز) حذف شده است. لطفاً مجدداً ثبت‌نام کنید.");
+        }
+
         const existing = accounts.find((a) => a.identity === identity);
         if (!existing) {
           return showToast("حسابی با این مشخصات یافت نشد. ابتدا ثبت‌نام کنید.");
@@ -1546,8 +2343,10 @@
         if (existing.passwordHash !== passwordHash) {
           return showToast("رمز عبور نادرست است.");
         }
+        if (existing.session) existing.session.isAdmin = false;
         state = existing;
-        localStorage.setItem(ACTIVE_USER_KEY, existing.userId);
+        clearAuthFormState();
+        saveState();
         ui.route = "dashboard";
         ui.draft = null;
         render();
@@ -1744,7 +2543,7 @@
         id: existing?.id || `cat_${Date.now()}`,
         type: String(fd.get("type") || "PRODUCT"),
         title: String(fd.get("title") || "").trim(),
-        unitPrice: Number(toEnDigits(fd.get("unitPrice") || "0")) || 0,
+        unitPrice: parseMoneyInput(fd.get("unitPrice") || "0"),
         unit: String(fd.get("unit") || "عدد").trim(),
         sku: String(fd.get("sku") || "").trim(),
         desc: String(fd.get("desc") || "").trim()
@@ -1826,6 +2625,39 @@
       else ui.draft.items.push({ id: `li_${Date.now()}`, catalogId: cat.id, title: cat.title, unit: cat.unit, quantity: 1, unitPrice: cat.unitPrice, lineDiscount: 0 });
       render();
     });
+    const attachLiveMoneyInput = (el, onChange) => {
+      if (!el) return;
+      el.addEventListener("input", () => {
+        const raw = el.value;
+        const pos = el.selectionStart ?? raw.length;
+        const digitsBefore = sanitizeMoneyDigits(raw.slice(0, pos)).length;
+        const formatted = formatMoneyInput(raw);
+        el.value = formatted;
+
+        let newPos = 0;
+        let seenDigits = 0;
+        while (newPos < formatted.length && seenDigits < digitsBefore) {
+          if (/\d/.test(formatted[newPos])) seenDigits++;
+          newPos++;
+        }
+        try { el.setSelectionRange(newPos, newPos); } catch (_) {}
+        onChange(parseMoneyInput(formatted), formatted);
+      });
+    };
+
+    const refreshDraftTotalsDom = () => {
+      if (!ui.draft) return;
+      const totals = calcTotals(ui.draft);
+      const subEl = document.getElementById("draft-sub-total");
+      const taxEl = document.getElementById("draft-tax-total");
+      const grandEl = document.getElementById("draft-grand-total");
+      if (subEl) subEl.textContent = formatToman(totals.subAfterLine);
+      if (taxEl) taxEl.textContent = formatToman(totals.taxAmount);
+      if (grandEl) grandEl.textContent = formatToman(totals.grandTotal);
+    };
+
+    attachLiveMoneyInput(document.getElementById("catalog-unit-price-input"), () => {});
+
     document.getElementById("quick-manual-title")?.addEventListener("input", (e) => {
       const val = e.target.value;
       ui.draft.quickItemTitle = val;
@@ -1836,7 +2668,7 @@
         const unitEl = document.getElementById("quick-manual-unit");
         const priceEl = document.getElementById("quick-manual-price");
         if (unitEl) unitEl.value = ui.draft.quickItemUnit;
-        if (priceEl) priceEl.value = ui.draft.quickItemPrice;
+        if (priceEl) priceEl.value = formatMoneyInput(ui.draft.quickItemPrice);
       }
     });
     document.getElementById("quick-manual-qty")?.addEventListener("input", (e) => {
@@ -1845,14 +2677,14 @@
     document.getElementById("quick-manual-unit")?.addEventListener("input", (e) => {
       ui.draft.quickItemUnit = e.target.value;
     });
-    document.getElementById("quick-manual-price")?.addEventListener("input", (e) => {
-      ui.draft.quickItemPrice = e.target.value;
+    attachLiveMoneyInput(document.getElementById("quick-manual-price"), (numVal) => {
+      ui.draft.quickItemPrice = numVal > 0 ? String(numVal) : "";
     });
     document.querySelector("[data-action='add-typed-line']")?.addEventListener("click", () => {
       const title = String(document.getElementById("quick-manual-title")?.value || ui.draft.quickItemTitle || "").trim();
       const unit = String(document.getElementById("quick-manual-unit")?.value || ui.draft.quickItemUnit || "عدد").trim() || "عدد";
       const qty = Number(toEnDigits(document.getElementById("quick-manual-qty")?.value || ui.draft.quickItemQty || "1")) || 1;
-      const price = Number(toEnDigits(document.getElementById("quick-manual-price")?.value || ui.draft.quickItemPrice || "0")) || 0;
+      const price = parseMoneyInput(document.getElementById("quick-manual-price")?.value || ui.draft.quickItemPrice || "0");
       if (!title) return showToast("لطفاً شرح کالا یا خدمت را وارد کنید.");
       const matchedCat = state.catalog.find((x) => x.title === title);
       ui.draft.items.push({
@@ -1883,15 +2715,26 @@
     });
     document.querySelectorAll(".line-edit").forEach((el) => {
       const field = el.getAttribute("data-field");
+      const id = el.getAttribute("data-id");
       if (field === "title" || field === "unit") {
         el.addEventListener("input", (e) => {
-          const id = el.getAttribute("data-id");
           const line = ui.draft.items.find((x) => x.id === id);
           if (line) line[field] = e.target.value;
         });
+      } else if (field === "unitPrice" || field === "lineDiscount") {
+        attachLiveMoneyInput(el, (numVal) => {
+          const line = ui.draft.items.find((x) => x.id === id);
+          if (line) {
+            line[field] = numVal;
+            const netEl = document.querySelector(`.line-net-total[data-id="${id}"]`);
+            if (netEl) {
+              netEl.textContent = formatToman(Math.max(0, Math.round(line.quantity * line.unitPrice) - (line.lineDiscount || 0)));
+            }
+            refreshDraftTotalsDom();
+          }
+        });
       } else {
         el.addEventListener("change", (e) => {
-          const id = el.getAttribute("data-id");
           const line = ui.draft.items.find((x) => x.id === id);
           if (line) {
             line[field] = Number(toEnDigits(e.target.value)) || 0;
@@ -1900,9 +2743,15 @@
         });
       }
     });
-    document.getElementById("draft-discount")?.addEventListener("change", (e) => { ui.draft.invoiceDiscount = Number(e.target.value) || 0; render(); });
-    document.getElementById("draft-tax")?.addEventListener("change", (e) => { ui.draft.taxPercent = Number(e.target.value) || 0; render(); });
-    document.getElementById("draft-fee")?.addEventListener("change", (e) => { ui.draft.extraFee = Number(e.target.value) || 0; render(); });
+    attachLiveMoneyInput(document.getElementById("draft-discount"), (numVal) => {
+      ui.draft.invoiceDiscount = numVal;
+      refreshDraftTotalsDom();
+    });
+    document.getElementById("draft-tax")?.addEventListener("change", (e) => { ui.draft.taxPercent = Number(toEnDigits(e.target.value)) || 0; render(); });
+    attachLiveMoneyInput(document.getElementById("draft-fee"), (numVal) => {
+      ui.draft.extraFee = numVal;
+      refreshDraftTotalsDom();
+    });
     document.getElementById("draft-template")?.addEventListener("change", (e) => {
       ui.draft.templateId = e.target.value;
     });
@@ -2036,12 +2885,139 @@
       }
     });
 
-    // اشتراک
-    document.querySelectorAll("[data-switch-plan]").forEach((el) => {
+    document.querySelectorAll("[data-action='open-doc-qr']").forEach((el) => {
       el.addEventListener("click", () => {
-        state.subscription.plan = el.getAttribute("data-switch-plan");
-        saveState();
-        showToast("طرح اشتراک تغییر یافت.");
+        if (!ui.selectedDocId) return;
+        ui.modal = { type: "doc-qr", docId: ui.selectedDocId };
+        render();
+      });
+    });
+
+    const qrCanvas = document.getElementById("doc-qr-canvas");
+    if (qrCanvas && ui.modal?.type === "doc-qr") {
+      const doc = state.documents.find((d) => d.id === ui.modal.docId);
+      if (doc) {
+        const payload = buildInvoiceQrPayload(doc, state.store);
+        const matrix = QrCodeGen.generateMatrix(payload);
+        const quiet = 3;
+        const totalMod = matrix.size + quiet * 2;
+        const scale = Math.max(4, Math.floor(320 / totalMod));
+        const pxSize = totalMod * scale;
+        qrCanvas.width = pxSize;
+        qrCanvas.height = pxSize;
+        const qctx = qrCanvas.getContext("2d");
+        qctx.fillStyle = "#FFFFFF";
+        qctx.fillRect(0, 0, pxSize, pxSize);
+        qctx.fillStyle = "#0F172A";
+        for (let r = 0; r < matrix.size; r++) {
+          for (let c = 0; c < matrix.size; c++) {
+            if (matrix.modules[r][c]) {
+              qctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+            }
+          }
+        }
+      }
+    }
+
+    document.querySelector("[data-action='download-qr-image']")?.addEventListener("click", () => {
+      const canvas = document.getElementById("doc-qr-canvas");
+      const doc = state.documents.find((d) => d.id === ui.modal?.docId);
+      if (!canvas || !doc) return;
+      const a = document.createElement("a");
+      const safeNum = toEnDigits(doc.documentNumber || "doc").replace(/[^\w\-]+/g, "-");
+      a.href = canvas.toDataURL("image/png");
+      a.download = `QuotePro-QR-${safeNum}.png`;
+      a.click();
+      showToast("تصویر QR کد دانلود شد.");
+    });
+
+    document.querySelector("[data-action='share-qr-image']")?.addEventListener("click", async () => {
+      const canvas = document.getElementById("doc-qr-canvas");
+      const doc = state.documents.find((d) => d.id === ui.modal?.docId);
+      if (!canvas || !doc) return;
+      const payload = buildInvoiceQrPayload(doc, state.store);
+      const safeNum = toEnDigits(doc.documentNumber || "doc").replace(/[^\w\-]+/g, "-");
+      try {
+        if (navigator.share) {
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+          if (blob) {
+            const file = new File([blob], `QuotePro-QR-${safeNum}.png`, { type: "image/png" });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({
+                title: `QR کد سند ${doc.documentNumber}`,
+                text: payload,
+                files: [file]
+              });
+              return;
+            }
+          }
+          await navigator.share({ title: `QR کد سند ${doc.documentNumber}`, text: payload });
+          return;
+        }
+      } catch (_) {}
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = `QuotePro-QR-${safeNum}.png`;
+      a.click();
+      showToast("تصویر QR کد ذخیره شد؛ می‌توانید در واتساپ یا تلگرام ارسال کنید.");
+    });
+
+    document.querySelector("[data-action='copy-qr-payload']")?.addEventListener("click", async () => {
+      const doc = state.documents.find((d) => d.id === ui.modal?.docId);
+      if (!doc) return;
+      const payload = buildInvoiceQrPayload(doc, state.store);
+      try {
+        await navigator.clipboard.writeText(payload);
+        showToast("خلاصه سند در حافظه کپی شد.");
+      } catch (_) {
+        showToast("کپی خودکار پشتیبانی نشد.");
+      }
+    });
+
+    // اشتراک (قفل درگاه پرداخت برای کاربران عادی)
+    document.querySelectorAll("[data-pay-plan]").forEach((el) => {
+      el.addEventListener("click", () => {
+        showToast("فعال‌سازی اشتراک ماهانه و سالانه فقط پس از پرداخت آنلاین امکان‌پذیر است (درگاه پرداخت به‌زودی متصل می‌شود).");
+      });
+    });
+
+    // پنل مدیریت (ادمین)
+    document.getElementById("admin-search-input")?.addEventListener("input", (e) => {
+      ui.adminSearch = e.target.value;
+      render();
+      const inp = document.getElementById("admin-search-input");
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+
+    document.querySelectorAll("[data-admin-plan]").forEach((el) => {
+      el.addEventListener("click", () => {
+        if (!state.session?.isAdmin) return;
+        const userId = el.getAttribute("data-user-id");
+        const plan = el.getAttribute("data-admin-plan");
+        const accounts = loadAccounts();
+        const target = accounts.find((a) => a.userId === userId);
+        if (!target) return;
+        target.subscription = target.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
+        target.subscription.plan = plan;
+        saveAccounts(accounts);
+        if (state.userId === userId) state.subscription.plan = plan;
+        showToast("طرح اشتراک کاربر با موفقیت به‌روزرسانی شد.");
+      });
+    });
+
+    document.querySelectorAll("[data-admin-reset-quota]").forEach((el) => {
+      el.addEventListener("click", () => {
+        if (!state.session?.isAdmin) return;
+        const userId = el.getAttribute("data-admin-reset-quota");
+        const accounts = loadAccounts();
+        const target = accounts.find((a) => a.userId === userId);
+        if (!target) return;
+        target.subscription = target.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
+        target.subscription.finalizedToday = 0;
+        target.subscription.lastQuotaDay = formatShamsi(shamsiOffset(0));
+        saveAccounts(accounts);
+        if (state.userId === userId) state.subscription.finalizedToday = 0;
+        showToast("سهمیه روزانه کاربر بازنشانی شد.");
       });
     });
 

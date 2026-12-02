@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Group
@@ -44,6 +46,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.ui.screens.AccountSubscriptionScreen
+import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.CreateQuoteScreen
@@ -53,6 +56,7 @@ import com.example.ui.screens.DocumentDetailScreen
 import com.example.ui.screens.DocumentListScreen
 import com.example.ui.screens.StoreProfileScreen
 import com.example.ui.screens.TemplatesScreen
+import com.example.ui.viewmodel.AdminViewModel
 import com.example.ui.viewmodel.AuthViewModel
 import com.example.ui.viewmodel.CatalogViewModel
 import com.example.ui.viewmodel.CreateQuoteViewModel
@@ -71,6 +75,7 @@ object QuoteProRoutes {
     const val CUSTOMERS = "customers"
     const val CATALOG = "catalog"
     const val ACCOUNT = "account"
+    const val ADMIN_PANEL = "admin_panel"
     const val STORE_PROFILE = "store_profile"
     const val CREATE_QUOTE = "create_quote"
     const val DOCUMENT_DETAIL = "document_detail/{documentId}"
@@ -113,12 +118,25 @@ fun QuoteProApp() {
     val currentDestination = navBackStackEntry?.destination
     val currentRoute = currentDestination?.route
 
+    val isAdminUser = session?.isAdmin == true
+    val navItems = if (isAdminUser) {
+        mainNavItems + BottomNavItem(
+            QuoteProRoutes.ADMIN_PANEL,
+            "ادمین",
+            Icons.Filled.AdminPanelSettings,
+            Icons.Outlined.AdminPanelSettings
+        )
+    } else {
+        mainNavItems
+    }
+
     val showMainChrome = currentRoute in setOf(
         QuoteProRoutes.DASHBOARD,
         QuoteProRoutes.DOCUMENTS,
         QuoteProRoutes.CUSTOMERS,
         QuoteProRoutes.CATALOG,
-        QuoteProRoutes.ACCOUNT
+        QuoteProRoutes.ACCOUNT,
+        QuoteProRoutes.ADMIN_PANEL
     )
 
     val dashboardViewModel: DashboardViewModel = viewModel()
@@ -128,6 +146,7 @@ fun QuoteProApp() {
     val documentsViewModel: DocumentsViewModel = viewModel()
     val createQuoteViewModel: CreateQuoteViewModel = viewModel()
     val subscriptionViewModel: SubscriptionViewModel = viewModel()
+    val adminViewModel: AdminViewModel = viewModel()
 
     val isExpandedWidth = LocalConfiguration.current.screenWidthDp >= 840
 
@@ -149,7 +168,7 @@ fun QuoteProApp() {
                     windowInsets = WindowInsets.navigationBars,
                     containerColor = MaterialTheme.colorScheme.surface
                 ) {
-                    mainNavItems.forEach { item ->
+                    navItems.forEach { item ->
                         val selected = currentDestination?.hierarchy?.any { it.route == item.route } == true
                         NavigationBarItem(
                             selected = selected,
@@ -182,7 +201,7 @@ fun QuoteProApp() {
                 NavigationRail(
                     modifier = Modifier.statusBarsPadding()
                 ) {
-                    mainNavItems.forEach { item ->
+                    navItems.forEach { item ->
                         val selected = currentDestination?.hierarchy?.any { it.route == item.route } == true
                         NavigationRailItem(
                             selected = selected,
@@ -239,7 +258,14 @@ fun QuoteProApp() {
                         AccountSubscriptionScreen(
                             viewModel = subscriptionViewModel,
                             onOpenStoreProfile = { navController.navigate(QuoteProRoutes.STORE_PROFILE) },
-                            onOpenTemplates = { navController.navigate(QuoteProRoutes.templates()) }
+                            onOpenTemplates = { navController.navigate(QuoteProRoutes.templates()) },
+                            onOpenAdminPanel = { navigateTopLevel(QuoteProRoutes.ADMIN_PANEL) }
+                        )
+                    }
+
+                    composable(QuoteProRoutes.ADMIN_PANEL) {
+                        AdminPanelScreen(
+                            viewModel = adminViewModel
                         )
                     }
 

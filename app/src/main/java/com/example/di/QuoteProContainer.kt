@@ -2,6 +2,7 @@ package com.example.di
 
 import android.content.Context
 import com.example.data.local.LocalAccountStorage
+import com.example.data.mock.MockAdminRepository
 import com.example.data.mock.MockAuthRepository
 import com.example.data.mock.MockCatalogRepository
 import com.example.data.mock.MockCustomerRepository
@@ -13,6 +14,7 @@ import com.example.data.mock.PendingPaymentGatewayService
 import com.example.data.mock.PendingPdfExportService
 import com.example.data.mock.WorkspaceCoordinator
 import com.example.data.remote.XingchiGptQuoteService
+import com.example.domain.repository.AdminRepository
 import com.example.domain.repository.AuthRepository
 import com.example.domain.repository.CatalogRepository
 import com.example.domain.repository.CustomerRepository
@@ -45,6 +47,7 @@ object QuoteProContainer {
     val catalogRepository: CatalogRepository by lazy { MockCatalogRepository(coordinator) }
     val documentRepository: DocumentRepository by lazy { MockDocumentRepository(coordinator) }
     val subscriptionRepository: SubscriptionRepository by lazy { MockSubscriptionRepository(coordinator) }
+    val adminRepository: AdminRepository by lazy { MockAdminRepository(coordinator) }
 
     val pdfExportService: PdfExportService by lazy { PendingPdfExportService() }
     val onlineVerificationLinkService: OnlineVerificationLinkService by lazy { PendingOnlineVerificationService() }

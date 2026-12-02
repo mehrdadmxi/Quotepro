@@ -3,7 +3,11 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,10 +28,11 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Draw
-import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Receipt
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -52,12 +57,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.print.AndroidDocumentPdfExporter
+import com.example.core.util.QrCodeGenerator
+import com.example.core.util.ShamsiDateUtils
 import com.example.domain.model.DocumentStatus
 import com.example.domain.model.DocumentType
 import com.example.ui.components.ConfirmActionDialog
@@ -69,6 +79,7 @@ import com.example.ui.components.SignaturePadDialog
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.viewmodel.DocumentsViewModel
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * صفحه ۸: مشاهده جزئیات کامل سند، ثبت امضای مشتری، تغییر وضعیت و انتخاب قالب.
@@ -91,6 +102,7 @@ fun DocumentDetailScreen(
 
     var showSignaturePad by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { message ->
@@ -309,12 +321,12 @@ fun DocumentDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "خروجی PDF و اشتراک‌گذاری",
+                        text = "خروجی PDF و QR کد اشتراک‌گذاری",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "سند را با قالب انتخاب‌شده مستقیماً به صورت فایل PDF فارسی و آماده چاپ ذخیره کنید.",
+                        text = "سند را به صورت PDF چاپ کنید یا QR کد اختصاصی فاکتور را ساخته و برای مشتری بفرستید.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -340,12 +352,14 @@ fun DocumentDetailScreen(
                             Text("خروجی PDF")
                         }
                         OutlinedButton(
-                            onClick = { viewModel.requestOnlineVerificationLink(document.id) },
-                            modifier = Modifier.weight(1f)
+                            onClick = { showQrDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("detail_qr_share_button")
                         ) {
-                            Icon(Icons.Outlined.Link, contentDescription = null)
+                            Icon(Icons.Outlined.QrCode2, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("لینک تأیید")
+                            Text("QR کد و ارسال")
                         }
                     }
                 }
@@ -426,6 +440,113 @@ fun DocumentDetailScreen(
                 dismissButton = {
                     TextButton(onClick = { viewModel.clearAiMessageResult() }) {
                         Text("بستن")
+                    }
+                }
+            )
+        }
+
+        if (showQrDialog) {
+            val qrPayload = remember(document, state.storeProfile) {
+                QrCodeGenerator.buildInvoiceQrPayload(document, state.storeProfile)
+            }
+            val qrBitmap = remember(qrPayload) {
+                QrCodeGenerator.generateBitmap(qrPayload, targetSizePx = 620)
+            }
+
+            AlertDialog(
+                onDismissRequest = { showQrDialog = false },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Outlined.QrCode2,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                title = { Text("QR کد و ارسال سند") },
+                text = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Image(
+                                bitmap = qrBitmap.asImageBitmap(),
+                                contentDescription = "کیوآر کد فاکتور ${document.documentNumber}",
+                                modifier = Modifier
+                                    .size(210.dp)
+                                    .background(Color.White)
+                                    .padding(8.dp)
+                            )
+                        }
+                        Text(
+                            text = "${document.type.labelFa} ${document.documentNumber} • ${ShamsiDateUtils.formatToman(document.totals.grandTotal)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "با اسکن یا ارسال این QR کد، مشخصات کامل سند و مبلغ نهایی در اختیار خریدار قرار می‌گیرد.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                val qrDir = File(context.cacheDir, "qr_codes").apply { mkdirs() }
+                                val safeName = ShamsiDateUtils.toEnglishDigits(document.documentNumber)
+                                    .replace(Regex("[^\\w\\-]+"), "-")
+                                    .ifBlank { "invoice" }
+                                val qrFile = File(qrDir, "qr_$safeName.png")
+                                qrFile.outputStream().use { out ->
+                                    qrBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                                }
+                                val uri = FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.fileprovider",
+                                    qrFile
+                                )
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/png"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    putExtra(Intent.EXTRA_TEXT, qrPayload)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "ارسال QR کد فاکتور"))
+                            }.onFailure {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("امکان باز کردن پنجره اشتراک‌گذاری وجود نداشت.")
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("detail_qr_send_intent_button")
+                    ) {
+                        Icon(Icons.Outlined.Share, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("ارسال / اشتراک‌گذاری")
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("QuotePro Invoice", qrPayload))
+                                showQrDialog = false
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("مشخصات فاکتور کپی شد.")
+                                }
+                            }
+                        ) { Text("کپی متن") }
+                        TextButton(onClick = { showQrDialog = false }) {
+                            Text("بستن")
+                        }
                     }
                 }
             )
