@@ -327,6 +327,8 @@ export async function onRequestPost(context) {
       activated: true,
       plan: resolvedPlanDef.plan,
       identity: account.identity,
+      planStartedAtMillis: account.subscription?.planStartedAtMillis || nowMs,
+      planExpiresAtMillis: account.subscription?.planExpiresAtMillis || null,
       planExpiryShamsi: shamsiAddDaysStr(resolvedPlanDef.durationDays, nowMs)
     });
   } catch (err) {

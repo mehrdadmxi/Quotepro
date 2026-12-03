@@ -231,7 +231,10 @@ data class SubscriptionState(
     val activePlan: SubscriptionPlan = SubscriptionPlan.FREE,
     val dailyFreeLimit: Int = 1,
     val finalizedTodayCount: Int = 0,
-    val planExpiryShamsi: String = "نامحدود (رایگان)"
+    val planExpiryShamsi: String = "نامحدود (رایگان)",
+    val planStartedAtMillis: Long? = null,
+    val planExpiresAtMillis: Long? = null,
+    val lastExpiredPlan: SubscriptionPlan? = null
 ) {
     val remainingDailyQuota: Int
         get() = if (activePlan == SubscriptionPlan.FREE) {

@@ -252,8 +252,13 @@ class CloudSyncRobolectricTest {
                     val paid = existing.optBoolean("_orderPaid", false)
                     val plan = existing.optString("_pendingPlan", "MONTHLY")
                     if (paid) {
-                        existing.getJSONObject("subscription").put("plan", plan)
-                        existing.getJSONObject("subscription").put("planExpiryShamsi", "1406/09/10")
+                        val sub = existing.getJSONObject("subscription")
+                        val now = System.currentTimeMillis()
+                        val dur = if (plan == "YEARLY") 365L * 86_400_000L else 30L * 86_400_000L
+                        sub.put("plan", plan)
+                        sub.put("planStartedAtMillis", now)
+                        sub.put("planExpiresAtMillis", now + dur)
+                        sub.put("planExpiryShamsi", "1406/09/10")
                     }
                     200 to JSONObject()
                         .put("ok", true)
@@ -446,6 +451,12 @@ class CloudSyncRobolectricTest {
         val afterPay = gateway.checkOrderStatus(session.orderId).getOrThrow()
         assertTrue(afterPay.isPaid)
         assertEquals(SubscriptionPlan.MONTHLY, coordinator.subscriptionFlow.value.activePlan)
+        assertNotNull(coordinator.subscriptionFlow.value.planExpiresAtMillis)
+
+        // اگر مدت ۳۰ روز سپری شده باشد، بلافاصله پلن غیرفعال می‌شود
+        val expiredNow = coordinator.subscriptionFlow.value.planExpiresAtMillis!! + 1_000L
+        assertTrue(coordinator.enforceSubscriptionExpiry(expiredNow))
+        assertEquals(SubscriptionPlan.FREE, coordinator.subscriptionFlow.value.activePlan)
 
         val yearlyCheckout = gateway.createPlanCheckout(SubscriptionPlan.YEARLY).getOrThrow()
         assertEquals("5.00", yearlyCheckout.amountUsd)

@@ -425,15 +425,27 @@ class LocalAccountStorage(context: Context) {
         put("dailyFreeLimit", sub.dailyFreeLimit)
         put("finalizedTodayCount", sub.finalizedTodayCount)
         put("planExpiryShamsi", sub.planExpiryShamsi)
+        put("planStartedAtMillis", sub.planStartedAtMillis ?: JSONObject.NULL)
+        put("planExpiresAtMillis", sub.planExpiresAtMillis ?: JSONObject.NULL)
+        put("lastExpiredPlan", sub.lastExpiredPlan?.name ?: JSONObject.NULL)
     }
 
-    private fun decodeSubscription(o: JSONObject) = SubscriptionState(
-        activePlan = runCatching { SubscriptionPlan.valueOf(o.optString("activePlan")) }
-            .getOrDefault(SubscriptionPlan.FREE),
-        dailyFreeLimit = o.optInt("dailyFreeLimit", 1),
-        finalizedTodayCount = o.optInt("finalizedTodayCount", 0),
-        planExpiryShamsi = o.optString("planExpiryShamsi", "نامحدود (رایگان)")
-    )
+    private fun decodeSubscription(o: JSONObject): SubscriptionState {
+        val startedAt = o.optLong("planStartedAtMillis", 0L).takeIf { it > 0L }
+        val expiresAt = o.optLong("planExpiresAtMillis", 0L).takeIf { it > 0L }
+        val lastExp = o.optString("lastExpiredPlan").takeIf { it.isNotBlank() && it != "null" }
+            ?.let { runCatching { SubscriptionPlan.valueOf(it) }.getOrNull() }
+        return SubscriptionState(
+            activePlan = runCatching { SubscriptionPlan.valueOf(o.optString("activePlan")) }
+                .getOrDefault(SubscriptionPlan.FREE),
+            dailyFreeLimit = o.optInt("dailyFreeLimit", 1),
+            finalizedTodayCount = o.optInt("finalizedTodayCount", 0),
+            planExpiryShamsi = o.optString("planExpiryShamsi", "نامحدود (رایگان)"),
+            planStartedAtMillis = startedAt,
+            planExpiresAtMillis = expiresAt,
+            lastExpiredPlan = lastExp
+        )
+    }
 
     private fun encodeStrokes(strokes: List<SignatureStroke>): JSONArray {
         return JSONArray().apply {

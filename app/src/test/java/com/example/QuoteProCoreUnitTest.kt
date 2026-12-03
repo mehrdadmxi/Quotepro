@@ -169,6 +169,60 @@ class QuoteProCoreUnitTest {
     }
 
     @Test
+    fun subscriptionAutoExpiry_downgradesPaidPlanAfterDurationWhileProtectingAdmin() = runTest {
+        var nowMillis = 1_760_000_000_000L
+        val coordinator = WorkspaceCoordinator(storage = null, nowProvider = { nowMillis })
+        val authRepo = MockAuthRepository(coordinator)
+        val subRepo = MockSubscriptionRepository(coordinator)
+        val adminRepo = MockAdminRepository(coordinator)
+
+        val userId = authRepo.register(
+            fullName = "کاربر اشتراکی",
+            storeName = "فروشگاه مدت‌دار",
+            guildName = "الکتریک",
+            phoneOrEmail = "09125551234",
+            password = "SubUser@2026"
+        ).getOrThrow().userId
+
+        authRepo.signOut()
+        assertTrue(authRepo.signIn("09145827568", "09367113091mM@").isSuccess)
+        assertTrue(adminRepo.updateUserSubscription(userId, SubscriptionPlan.MONTHLY).isSuccess)
+        authRepo.signOut()
+
+        assertTrue(authRepo.signIn("09125551234", "SubUser@2026").isSuccess)
+        assertEquals(SubscriptionPlan.MONTHLY, subRepo.subscriptionState.value.activePlan)
+        assertEquals(nowMillis + WorkspaceCoordinator.PLAN_MONTHLY_MILLIS, subRepo.subscriptionState.value.planExpiresAtMillis)
+
+        // روز ۲۹: اشتراک ماهانه همچنان فعال است
+        nowMillis += 29L * 24L * 60L * 60L * 1000L
+        assertFalse(coordinator.enforceSubscriptionExpiry(nowMillis))
+        assertEquals(SubscriptionPlan.MONTHLY, subRepo.subscriptionState.value.activePlan)
+
+        // پس از پایان ۳۰ روز: طرح به‌صورت خودکار غیرفعال و به رایگان بازمی‌گردد
+        nowMillis += 1L * 24L * 60L * 60L * 1000L
+        assertTrue(coordinator.enforceSubscriptionExpiry(nowMillis))
+        assertEquals(SubscriptionPlan.FREE, subRepo.subscriptionState.value.activePlan)
+        assertEquals(SubscriptionPlan.MONTHLY, subRepo.subscriptionState.value.lastExpiredPlan)
+        assertNull(subRepo.subscriptionState.value.planExpiresAtMillis)
+
+        // سهمیه رایگان روزانه (۱ سند) بلافاصله پس از انقضا اعمال می‌شود
+        assertTrue(subRepo.consumeDailyQuotaIfApplicable().isSuccess)
+        assertFalse(subRepo.consumeDailyQuotaIfApplicable().isSuccess)
+
+        // اشتراک سالانه نیز پس از ۳۶۵ روز منقضی می‌شود
+        authRepo.signOut()
+        assertTrue(authRepo.signIn("09145827568", "09367113091mM@").isSuccess)
+        assertTrue(adminRepo.updateUserSubscription(userId, SubscriptionPlan.YEARLY).isSuccess)
+        authRepo.signOut()
+        assertTrue(authRepo.signIn("09125551234", "SubUser@2026").isSuccess)
+        assertEquals(SubscriptionPlan.YEARLY, subRepo.subscriptionState.value.activePlan)
+        nowMillis += WorkspaceCoordinator.PLAN_YEARLY_MILLIS
+        assertTrue(coordinator.enforceSubscriptionExpiry(nowMillis))
+        assertEquals(SubscriptionPlan.FREE, subRepo.subscriptionState.value.activePlan)
+        assertEquals(SubscriptionPlan.YEARLY, subRepo.subscriptionState.value.lastExpiredPlan)
+    }
+
+    @Test
     fun adminAuthentication_restrictsRegistrationAndValidatesPassword() = runTest {
         val coordinator = WorkspaceCoordinator(storage = null)
         val authRepo = MockAuthRepository(coordinator)

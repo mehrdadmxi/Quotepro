@@ -7,6 +7,10 @@
 const ADMIN_IDENTITY = "09145827568";
 const ADMIN_PASSWORD_SHA256 = "602e5691a815434ab897732898b68507d1ad0d4a042e44b0de78f2b208307c2a";
 const INACTIVITY_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000;
+const PLAN_DURATION_MS = {
+  MONTHLY: 30 * 24 * 60 * 60 * 1000,
+  YEARLY: 365 * 24 * 60 * 60 * 1000
+};
 const MIN_PASSWORD_LENGTH = 8;
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const INDEX_KEY = "accounts:index";
@@ -401,6 +405,25 @@ async function purgeExpiredAccountsInCloud(storage, nowMs = Date.now()) {
   return { remaining, expiredIdentities };
 }
 
+function expireSubscriptionIfNeeded(record, nowMs = Date.now()) {
+  if (!record) return false;
+  const isAdmin = record.identity === ADMIN_IDENTITY && record.session?.isAdmin === true;
+  if (isAdmin) return false;
+  const sub = record.subscription;
+  if (!sub || !sub.plan || sub.plan === "FREE") return false;
+  const expiresAt = Number(sub.planExpiresAtMillis || 0);
+  if (expiresAt > 0 && nowMs >= expiresAt) {
+    sub.lastExpiredPlan = sub.plan;
+    sub.expiredAtMillis = nowMs;
+    sub.plan = "FREE";
+    sub.planStartedAtMillis = null;
+    sub.planExpiresAtMillis = null;
+    sub.planExpiryShamsi = "نامحدود (رایگان)";
+    return true;
+  }
+  return false;
+}
+
 function refreshQuotaIfNewDay(record, nowMs = Date.now()) {
   const todayStr = tehranTodayShamsiStr(nowMs);
   record.subscription = record.subscription || {
@@ -413,6 +436,7 @@ function refreshQuotaIfNewDay(record, nowMs = Date.now()) {
     record.subscription.finalizedToday = 0;
     record.subscription.lastQuotaDay = todayStr;
   }
+  expireSubscriptionIfNeeded(record, nowMs);
   record.lastLoginAtMillis = nowMs;
   record.lastLoginAtShamsi = todayStr;
   record.createdAtMillis = record.createdAtMillis || nowMs;
@@ -737,12 +761,19 @@ export async function onRequestPost(context) {
         if (!target) return jsonResponse(request, { ok: false, error: "کاربر مورد نظر یافت نشد." }, 404);
         target.subscription = target.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
         target.subscription.plan = plan;
-        target.subscription.planExpiryShamsi =
-          plan === "FREE"
-            ? "نامحدود (رایگان)"
-            : plan === "MONTHLY"
-              ? shamsiAddDaysStr(30, nowMs)
-              : shamsiAddDaysStr(365, nowMs);
+        if (plan === "FREE") {
+          target.subscription.planStartedAtMillis = null;
+          target.subscription.planExpiresAtMillis = null;
+          target.subscription.planExpiryShamsi = "نامحدود (رایگان)";
+        } else {
+          const durationMs = PLAN_DURATION_MS[plan] || PLAN_DURATION_MS.MONTHLY;
+          target.subscription.planStartedAtMillis = nowMs;
+          target.subscription.planExpiresAtMillis = nowMs + durationMs;
+          target.subscription.planExpiryShamsi =
+            plan === "MONTHLY" ? shamsiAddDaysStr(30, nowMs) : shamsiAddDaysStr(365, nowMs);
+          delete target.subscription.lastExpiredPlan;
+          delete target.subscription.expiredAtMillis;
+        }
         await storage.putJson(accountKey(entry.identity), target);
         return jsonResponse(request, { ok: true });
       }
@@ -763,7 +794,12 @@ export async function onRequestPost(context) {
       const accounts = [];
       for (const entry of remaining) {
         const rec = await storage.getJson(accountKey(entry.identity));
-        if (rec) accounts.push(toClientWorkspace(rec));
+        if (rec) {
+          if (expireSubscriptionIfNeeded(rec, nowMs)) {
+            await storage.putJson(accountKey(entry.identity), rec);
+          }
+          accounts.push(toClientWorkspace(rec));
+        }
       }
       return jsonResponse(request, { ok: true, accounts });
     }
@@ -775,6 +811,7 @@ export async function onRequestPost(context) {
 }
 
 export {
+  PLAN_DURATION_MS,
   jsonResponse,
   corsHeaders,
   normalizeIdentity,
@@ -790,6 +827,7 @@ export {
   accountKey,
   toClientWorkspace,
   upsertIndexEntry,
+  expireSubscriptionIfNeeded,
   refreshQuotaIfNewDay,
   loadIndex
 };

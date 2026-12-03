@@ -1,4 +1,5 @@
 import {
+  PLAN_DURATION_MS,
   jsonResponse,
   corsHeaders,
   normalizeIdentity,
@@ -9,7 +10,8 @@ import {
   verifyToken,
   accountKey,
   toClientWorkspace,
-  upsertIndexEntry
+  upsertIndexEntry,
+  expireSubscriptionIfNeeded
 } from "./auth.js";
 
 const DEFAULT_BLUPAY_SHOP_ID = "d026a061-2936-4e72-95ae-8dd43acc4711";
@@ -64,18 +66,24 @@ function buildPosCheckoutUrl(env, shopId, planDef, orderId, originUrl, phoneOrEm
 }
 
 async function activateAccountSubscription(storage, account, planDef, paymentMeta, nowMs = Date.now()) {
+  const durationMs = PLAN_DURATION_MS[planDef.plan] || (planDef.durationDays * 24 * 60 * 60 * 1000);
   account.subscription = account.subscription || {
     plan: "FREE",
     dailyFreeLimit: 1,
     finalizedToday: 0
   };
   account.subscription.plan = planDef.plan;
+  account.subscription.planStartedAtMillis = nowMs;
+  account.subscription.planExpiresAtMillis = nowMs + durationMs;
   account.subscription.planExpiryShamsi = shamsiAddDaysStr(planDef.durationDays, nowMs);
   account.subscription.lastPaymentOrderId = paymentMeta.orderId || "";
   account.subscription.lastPaymentAmountUsd = paymentMeta.amountUsd || planDef.amountUsd;
   account.subscription.lastPaymentGateway = "blupay";
   account.subscription.paidAtMillis = nowMs;
+  delete account.subscription.lastExpiredPlan;
+  delete account.subscription.expiredAtMillis;
   await storage.putJson(accountKey(account.identity), account);
+  await storage.del(userPendingOrderKey(account.identity));
   await upsertIndexEntry(storage, account);
   return account;
 }
@@ -246,6 +254,9 @@ export async function onRequestPost(context) {
         targetOrderId = String(latestPending?.orderId || "");
       }
       if (!targetOrderId) {
+        if (expireSubscriptionIfNeeded(account, nowMs)) {
+          await storage.putJson(accountKey(account.identity), account);
+        }
         return jsonResponse(request, {
           ok: true,
           status: account.subscription?.plan && account.subscription.plan !== "FREE" ? "PAID" : "NONE",
@@ -285,6 +296,10 @@ export async function onRequestPost(context) {
             }
           }
         } catch (_) {}
+      }
+
+      if (expireSubscriptionIfNeeded(latestAccount, nowMs)) {
+        await storage.putJson(accountKey(latestAccount.identity), latestAccount);
       }
 
       const isPaid =

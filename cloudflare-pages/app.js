@@ -9,9 +9,14 @@
   const ACCOUNTS_KEY = "quotepro_accounts_v2";
   const ACTIVE_USER_KEY = "quotepro_active_user_v2";
   const AUTH_TOKEN_KEY = "quotepro_auth_token_v2";
+  const PENDING_PAYMENT_KEY = "quotepro_pending_payment_v2";
   const ADMIN_IDENTITY = "09145827568";
   const ADMIN_PASSWORD_HASH = "602e5691a815434ab897732898b68507d1ad0d4a042e44b0de78f2b208307c2a";
   const INACTIVITY_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000;
+  const PLAN_DURATION_MS = {
+    MONTHLY: 30 * 24 * 60 * 60 * 1000,
+    YEARLY: 365 * 24 * 60 * 60 * 1000
+  };
   const MIN_PASSWORD_LENGTH = 8;
 
   // --- ابزارهای کمکی تاریخ شمسی و ارقام فارسی ---
@@ -705,6 +710,55 @@
   }
 
   let initialExpiredNotice = null;
+  let initialPlanExpiredToast = null;
+
+  function loadPendingPayment() {
+    try {
+      const raw = localStorage.getItem(PENDING_PAYMENT_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (!obj || !obj.orderId) return null;
+      if (obj.createdAtMillis && Date.now() - Number(obj.createdAtMillis) > 24 * 60 * 60 * 1000) {
+        localStorage.removeItem(PENDING_PAYMENT_KEY);
+        return null;
+      }
+      return obj;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function savePendingPayment(pending) {
+    try {
+      if (!pending || !pending.orderId) {
+        localStorage.removeItem(PENDING_PAYMENT_KEY);
+      } else {
+        localStorage.setItem(
+          PENDING_PAYMENT_KEY,
+          JSON.stringify({ ...pending, createdAtMillis: pending.createdAtMillis || Date.now() })
+        );
+      }
+    } catch (_) {}
+  }
+
+  function enforceSubscriptionExpiry(acc, nowMs = Date.now()) {
+    if (!acc) return false;
+    const isSystemAdmin = acc.identity === ADMIN_IDENTITY && acc.session?.isAdmin === true;
+    if (isSystemAdmin) return false;
+    const sub = acc.subscription;
+    if (!sub || !sub.plan || sub.plan === "FREE") return false;
+    const expiresAt = Number(sub.planExpiresAtMillis || 0);
+    if (expiresAt > 0 && nowMs >= expiresAt) {
+      sub.lastExpiredPlan = sub.plan;
+      sub.expiredAtMillis = nowMs;
+      sub.plan = "FREE";
+      sub.planStartedAtMillis = null;
+      sub.planExpiresAtMillis = null;
+      sub.planExpiryShamsi = "نامحدود (رایگان)";
+      return true;
+    }
+    return false;
+  }
 
   function loadActiveWorkspace() {
     const activeId = localStorage.getItem(ACTIVE_USER_KEY);
@@ -730,6 +784,9 @@
     if (acc.subscription && acc.subscription.lastQuotaDay !== todayStr) {
       acc.subscription.finalizedToday = 0;
       acc.subscription.lastQuotaDay = todayStr;
+    }
+    if (enforceSubscriptionExpiry(acc, nowMs)) {
+      initialPlanExpiredToast = "مدت اشتراک شما به پایان رسید و حساب به پلن پایه (رایگان) بازگشت.";
     }
     saveAccounts(remaining);
     return acc;
@@ -796,6 +853,30 @@
     return { ok: res.ok && data?.ok !== false, status: res.status, data };
   }
 
+  let paymentPollTimer = null;
+  let paymentPollAttempts = 0;
+
+  function stopPendingPaymentPolling() {
+    if (paymentPollTimer) {
+      clearInterval(paymentPollTimer);
+      paymentPollTimer = null;
+    }
+    paymentPollAttempts = 0;
+  }
+
+  function startPendingPaymentPolling() {
+    stopPendingPaymentPolling();
+    if (!ui.pendingPayment || !state || !localStorage.getItem(AUTH_TOKEN_KEY)) return;
+    paymentPollTimer = setInterval(() => {
+      if (!ui.pendingPayment || !state || paymentPollAttempts >= 30) {
+        stopPendingPaymentPolling();
+        return;
+      }
+      paymentPollAttempts += 1;
+      checkPendingBluPayOrder(true);
+    }, 4000);
+  }
+
   async function checkPendingBluPayOrder(silent = false) {
     const token = localStorage.getItem(AUTH_TOKEN_KEY);
     if (!state || !token || ui.paymentChecking) return;
@@ -806,11 +887,16 @@
       const res = await callPaymentApi("check_order", { orderId });
       if (res.ok && res.data?.workspace) {
         state = res.data.workspace;
+        enforceSubscriptionExpiry(state);
         saveState(true);
       }
       if (res.ok && res.data?.status === "PAID") {
         ui.pendingPayment = null;
-        showToast("پرداخت تایید شد و اشتراک شما با موفقیت فعال گردید.");
+        savePendingPayment(null);
+        stopPendingPaymentPolling();
+        const planTitle = state?.subscription?.plan === "YEARLY" ? "اشتراک سالانه" : "اشتراک ماهانه";
+        const expText = state?.subscription?.planExpiryShamsi ? ` (اعتبار تا ${state.subscription.planExpiryShamsi})` : "";
+        showToast(`پرداخت تایید شد و ${planTitle} بلافاصله برای شما فعال گردید${expText}.`);
       } else if (!silent) {
         showToast(res.data?.error || "پرداخت هنوز از سمت درگاه BluPay تایید نهایی نشده است؛ پس از تکمیل پرداخت دوباره بررسی کنید.");
       }
@@ -842,16 +928,24 @@
     const token = localStorage.getItem(AUTH_TOKEN_KEY);
     if (!state || !token) return;
     try {
+      const prevPlan = state?.subscription?.plan || "FREE";
       const res = await callAuthApi("sync_get", {}, token);
       if (res.ok && res.data?.workspace) {
         state = res.data.workspace;
+        const localExpiredNow = enforceSubscriptionExpiry(state);
         saveState(true);
-        render();
+        if ((prevPlan !== "FREE" && state.subscription?.plan === "FREE") || localExpiredNow) {
+          showToast("مدت اشتراک شما به پایان رسید و حساب به پلن پایه (رایگان) بازگشت.");
+        } else {
+          render();
+        }
       } else if (res.status === 410 || res.data?.code === "account_expired") {
         const accounts = loadAccounts().filter((a) => a.identity !== state?.identity);
         saveAccounts(accounts);
         localStorage.removeItem(ACTIVE_USER_KEY);
         localStorage.removeItem(AUTH_TOKEN_KEY);
+        savePendingPayment(null);
+        stopPendingPaymentPolling();
         state = null;
         ui.expiredNotice = res.data?.error || "حساب کاربری شما به دلیل عدم ورود به مدت یک سال (۳۶۵ روز) حذف شد.";
         render();
@@ -879,6 +973,7 @@
     if (!state) return;
     const nowMs = Date.now();
     const todayStr = formatShamsi(shamsiOffset(0));
+    enforceSubscriptionExpiry(state, nowMs);
     state.createdAtMillis = state.createdAtMillis || nowMs;
     state.createdAtShamsi = state.createdAtShamsi || todayStr;
     state.lastLoginAtMillis = nowMs;
@@ -1807,12 +1902,15 @@
   }
 
   function renderAccount() {
+    if (enforceSubscriptionExpiry(state)) {
+      saveState(true);
+    }
     const sub = state.subscription;
     const rem = Math.max(0, sub.dailyFreeLimit - sub.finalizedToday);
     const plans = [
       { id: "FREE", title: "پلن پایه", price: "۰ تومان", priceShort: "رایگان", desc: "نهایی‌سازی روزانه ۱ سند با دسترسی کامل به قالب‌های رسمی" },
-      { id: "MONTHLY", title: "اشتراک ماهانه", price: "۰.۶۷ دلار", priceShort: "۰.۶۷ دلار", desc: "نهایی‌سازی نامحدود اسناد ۳۰ روزه — پرداخت آنلاین با BluPay" },
-      { id: "YEARLY", title: "اشتراک سالانه (تخفیف ویژه)", price: "۵ دلار", priceShort: "۵ دلار", desc: "نهایی‌سازی نامحدود یک‌ساله با اولویت پشتیبانی — پرداخت آنلاین با BluPay" }
+      { id: "MONTHLY", title: "اشتراک ماهانه", price: "۰.۶۷ دلار", priceShort: "۰.۶۷ دلار", desc: "نهایی‌سازی نامحدود اسناد به مدت ۳۰ روز — پس از پایان به‌طور خودکار غیرفعال می‌شود" },
+      { id: "YEARLY", title: "اشتراک سالانه (تخفیف ویژه)", price: "۵ دلار", priceShort: "۵ دلار", desc: "نهایی‌سازی نامحدود به مدت ۳۶۵ روز — پس از پایان به‌طور خودکار غیرفعال می‌شود" }
     ];
 
     return `
@@ -1841,21 +1939,26 @@
               ? `تعداد اسناد باقیمانده امروز: ${toFaDigits(rem)} از ۱ سند`
               : `نهایی‌سازی اسناد در حساب شما نامحدود است.${sub.planExpiryShamsi ? ` • اعتبار تا: ${esc(sub.planExpiryShamsi)}` : ""}`}
           </div>
+          ${sub.plan === "FREE" && sub.lastExpiredPlan ? `
+            <div class="notice-warn">
+              <span>مدت ${sub.lastExpiredPlan === "YEARLY" ? "اشتراک سالانه" : "اشتراک ماهانه"} قبلی شما به پایان رسید و به‌صورت خودکار به پلن پایه بازگشت.</span>
+            </div>
+          ` : ""}
           <div class="page-sub" style="background:var(--blue-soft, #EFF6FF);color:var(--blue, #1D4ED8);padding:8px 12px;border-radius:8px;">
-            درگاه پرداخت آنلاین <strong>BluPay POS</strong> متصل است: اشتراک ماهانه <strong>۰.۶۷ دلار</strong> و اشتراک سالانه <strong>۵ دلار</strong> (فعال‌سازی خودکار روی وب‌سایت و اپلیکیشن اندروید).
+            درگاه پرداخت آنلاین <strong>BluPay POS</strong> متصل است: با کلیک روی «انتخاب این طرح» مستقیماً به درگاه پرداخت منتقل می‌شوید و بلافاصله پس از پرداخت، طرح برای مدت ۳۰ روز یا ۱ سال فعال می‌شود.
           </div>
         </div>
 
         ${ui.pendingPayment ? `
           <div class="card stack" style="border:2px solid var(--blue);">
             <div class="row-between">
-              <strong>سفارش پرداخت آماده در درگاه BluPay</strong>
-              <span class="badge badge-final">${esc(ui.pendingPayment.amountUsd)} دلار</span>
+              <strong>سفارش پرداخت در انتظار تایید BluPay</strong>
+              ${ui.pendingPayment.amountUsd ? `<span class="badge badge-final">${esc(ui.pendingPayment.amountUsd)} دلار</span>` : ""}
             </div>
             <div class="page-sub">شناسه سفارش: <code>${esc(ui.pendingPayment.orderId)}</code></div>
-            <div class="page-sub">اگر صفحه پرداخت به‌طور خودکار باز نشد روی دکمه زیر بزنید و پس از تکمیل پرداخت، دکمه بررسی را لمس کنید:</div>
+            <div class="page-sub">در صورت تکمیل پرداخت در صفحه BluPay، وضعیت به صورت خودکار بررسی و اشتراک فعال می‌شود:</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <a class="btn btn-primary" href="${esc(ui.pendingPayment.checkoutUrl)}" target="_blank" rel="noopener noreferrer">ورود به صفحه پرداخت BluPay</a>
+              ${ui.pendingPayment.checkoutUrl ? `<a class="btn btn-primary" href="${esc(ui.pendingPayment.checkoutUrl)}">ادامه پرداخت در BluPay</a>` : ""}
               <button type="button" class="btn btn-navy" data-action="check-payment" ${ui.paymentChecking ? "disabled" : ""}>
                 ${ui.paymentChecking ? "در حال بررسی..." : "بررسی و فعال‌سازی اشتراک"}
               </button>
@@ -1873,10 +1976,10 @@
               </div>
               <div class="page-sub">${p.desc}</div>
               ${sub.plan === p.id
-                ? `<span style="color:var(--green);font-weight:700;">طرح فعال فعلی</span>`
+                ? `<span style="color:var(--green);font-weight:700;">طرح فعال فعلی${sub.plan !== "FREE" && sub.planExpiryShamsi ? ` (تا ${esc(sub.planExpiryShamsi)})` : ""}</span>`
                 : p.id === "FREE"
                   ? `<span class="page-sub">طرح پایه پیش‌فرض سیستم</span>`
-                  : `<button class="btn btn-primary" data-pay-plan="${p.id}" ${ui.paymentLoading ? "disabled" : ""}>${ui.paymentLoading ? "در حال اتصال به درگاه..." : `پرداخت آنلاین با BluPay (${p.priceShort})`}</button>`}
+                  : `<button class="btn btn-primary" data-pay-plan="${p.id}" ${ui.paymentLoading ? "disabled" : ""}>${ui.paymentLoading ? "در حال انتقال به درگاه پرداخت..." : `انتخاب این طرح و پرداخت (${p.priceShort})`}</button>`}
             </div>
           `).join("")}
         </div>
@@ -2553,7 +2656,10 @@
     document.querySelector("[data-action='logout']")?.addEventListener("click", () => {
       localStorage.removeItem(ACTIVE_USER_KEY);
       localStorage.removeItem(AUTH_TOKEN_KEY);
+      savePendingPayment(null);
+      stopPendingPaymentPolling();
       state = null;
+      ui.pendingPayment = null;
       ui.cloudAccounts = null;
       ui.draft = null;
       ui.selectedDocId = null;
@@ -2972,10 +3078,16 @@
         if (!ui.draft.items.length) return showToast("حداقل یک کالا یا خدمت اضافه کنید.");
         const invalidItem = ui.draft.items.find((it) => !String(it.title || "").trim());
         if (invalidItem) return showToast("لطفاً عنوان تمام ردیف‌های کالا یا خدمت را وارد کنید.");
-        if (isFinal && state.subscription.plan === "FREE" && state.subscription.finalizedToday >= state.subscription.dailyFreeLimit) {
-          return showToast("سهمیه نهایی‌سازی رایگان امروز (۱ سند) تکمیل شده است. به عنوان پیش‌نویس ذخیره کنید یا اشتراک را تغییر دهید.");
+        if (isFinal) {
+          if (enforceSubscriptionExpiry(state)) {
+            saveState(true);
+            showToast("مدت اشتراک شما به پایان رسیده و حساب به پلن رایگان بازگشته است.");
+          }
+          if (state.subscription.plan === "FREE" && state.subscription.finalizedToday >= state.subscription.dailyFreeLimit) {
+            return showToast("سهمیه نهایی‌سازی رایگان امروز (۱ سند) تکمیل شده است. به عنوان پیش‌نویس ذخیره کنید یا اشتراک را تمدید کنید.");
+          }
+          if (state.subscription.plan === "FREE") state.subscription.finalizedToday += 1;
         }
-        if (isFinal && state.subscription.plan === "FREE") state.subscription.finalizedToday += 1;
         const cust = resolveDraftCustomer(ui.draft);
         const newId = `doc_${Date.now()}`;
         state.documents.unshift({
@@ -3046,6 +3158,10 @@
         const doc = state.documents.find((d) => d.id === ui.selectedDocId);
         if (!doc) return;
         if (act === "finalize") {
+          if (enforceSubscriptionExpiry(state)) {
+            saveState(true);
+            showToast("مدت اشتراک شما به پایان رسیده و حساب به پلن رایگان بازگشته است.");
+          }
           if (state.subscription.plan === "FREE" && state.subscription.finalizedToday >= state.subscription.dailyFreeLimit) {
             return showToast("سهمیه رایگان امروز به پایان رسیده است.");
           }
@@ -3173,13 +3289,13 @@
       }
     });
 
-    // اشتراک و پرداخت آنلاین BluPay
+    // اشتراک و پرداخت آنلاین BluPay (انتقال مستقیم به صفحه پرداخت)
     document.querySelectorAll("[data-pay-plan]").forEach((el) => {
       el.addEventListener("click", async () => {
         const plan = el.getAttribute("data-pay-plan");
         const token = localStorage.getItem(AUTH_TOKEN_KEY);
         if (!token) {
-          return showToast("برای پرداخت و همگام‌سازی اشتراک، اتصال ابری حساب مورد نیاز است؛ لطفاً با اینترنت مجدداً وارد شوید.");
+          return showToast("برای پرداخت و فعال‌سازی آنی اشتراک، اتصال ابری حساب لازم است؛ لطفاً با اینترنت مجدداً وارد شوید.");
         }
         if (ui.paymentLoading) return;
         ui.paymentLoading = true;
@@ -3188,9 +3304,9 @@
           const res = await callPaymentApi("create_checkout", { plan });
           if (res.ok && res.data?.checkoutUrl) {
             ui.pendingPayment = res.data;
-            render();
-            window.open(res.data.checkoutUrl, "_blank", "noopener,noreferrer");
-            showToast("لینک پرداخت BluPay آماده شد؛ پس از پرداخت، اشتراک به‌صورت خودکار فعال می‌شود.");
+            savePendingPayment(res.data);
+            window.location.assign(res.data.checkoutUrl);
+            return;
           } else {
             showToast(res.data?.error || "خطا در ایجاد سفارش پرداخت BluPay.");
           }
@@ -3209,6 +3325,8 @@
 
     document.querySelector("[data-action='dismiss-payment']")?.addEventListener("click", () => {
       ui.pendingPayment = null;
+      savePendingPayment(null);
+      stopPendingPaymentPolling();
       render();
     });
 
@@ -3234,21 +3352,37 @@
             }
           } catch (_) {}
         }
+        const nowMs = Date.now();
+        const expiryDays = plan === "YEARLY" ? 365 : 30;
+        const applyLocalPlan = (subObj) => {
+          subObj.plan = plan;
+          if (plan === "FREE") {
+            subObj.planStartedAtMillis = null;
+            subObj.planExpiresAtMillis = null;
+            subObj.planExpiryShamsi = "نامحدود (رایگان)";
+          } else {
+            subObj.planStartedAtMillis = nowMs;
+            subObj.planExpiresAtMillis = nowMs + (PLAN_DURATION_MS[plan] || PLAN_DURATION_MS.MONTHLY);
+            subObj.planExpiryShamsi = formatShamsi(shamsiOffset(expiryDays));
+            delete subObj.lastExpiredPlan;
+            delete subObj.expiredAtMillis;
+          }
+        };
         const accounts = loadAccounts();
         const target = accounts.find((a) => a.userId === userId);
         if (target) {
           target.subscription = target.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
-          target.subscription.plan = plan;
+          applyLocalPlan(target.subscription);
           saveAccounts(accounts);
         }
         if (Array.isArray(ui.cloudAccounts)) {
           const cTarget = ui.cloudAccounts.find((a) => a.userId === userId);
           if (cTarget) {
             cTarget.subscription = cTarget.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
-            cTarget.subscription.plan = plan;
+            applyLocalPlan(cTarget.subscription);
           }
         }
-        if (state.userId === userId) state.subscription.plan = plan;
+        if (state.userId === userId) applyLocalPlan(state.subscription);
         showToast("طرح اشتراک کاربر با موفقیت به‌روزرسانی شد.");
       });
     });
@@ -3390,10 +3524,24 @@
     setupSignatureCanvas();
   }
 
-  const urlOrder = new URLSearchParams(window.location.search).get("payment_order");
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlOrder = urlParams.get("payment_order");
+  const savedPending = loadPendingPayment();
   if (urlOrder && state) {
     ui.route = "account";
-    ui.pendingPayment = { orderId: urlOrder, amountUsd: "", checkoutUrl: "" };
+    ui.pendingPayment = {
+      ...(savedPending && savedPending.orderId === urlOrder ? savedPending : {}),
+      orderId: urlOrder
+    };
+    savePendingPayment(ui.pendingPayment);
+    try {
+      urlParams.delete("payment_order");
+      const cleanQuery = urlParams.toString();
+      window.history.replaceState({}, "", window.location.pathname + (cleanQuery ? `?${cleanQuery}` : "") + window.location.hash);
+    } catch (_) {}
+  } else if (savedPending && state) {
+    ui.route = "account";
+    ui.pendingPayment = savedPending;
   }
 
   window.addEventListener("focus", () => {
@@ -3403,9 +3551,15 @@
   });
 
   render();
-  syncActiveWorkspaceFromCloud().then(() => {
-    if (urlOrder && state) {
-      checkPendingBluPayOrder(false);
+  if (initialPlanExpiredToast && state) {
+    showToast(initialPlanExpiredToast);
+  }
+  syncActiveWorkspaceFromCloud().then(async () => {
+    if (ui.pendingPayment && state) {
+      await checkPendingBluPayOrder(!urlOrder);
+      if (ui.pendingPayment && state) {
+        startPendingPaymentPolling();
+      }
     }
   });
 })();

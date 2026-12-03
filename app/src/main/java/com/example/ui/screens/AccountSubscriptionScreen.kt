@@ -103,7 +103,7 @@ fun AccountSubscriptionScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.checkPendingPayment(silent = true)
+                viewModel.checkPendingPaymentOnResume()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -322,6 +322,13 @@ fun AccountSubscriptionScreen(
                                     .height(7.dp)
                                     .clip(RoundedCornerShape(50))
                             )
+                            sub.lastExpiredPlan?.let { expiredPlan ->
+                                Text(
+                                    text = "مدت ${expiredPlan.titleFa} قبلی شما به پایان رسید و حساب به‌طور خودکار به پلن رایگان بازگشت.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
                         } else {
                             val expiryText = sub.planExpiryShamsi.takeIf { it.isNotBlank() }
                                 ?.let { " • اعتبار تا: ${ShamsiDateUtils.toPersianDigits(it)}" }
@@ -356,7 +363,7 @@ fun AccountSubscriptionScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "اشتراک ماهانه ۰.۶۷ دلار و اشتراک سالانه ۵ دلار؛ بلافاصله پس از پرداخت فعال می‌شود.",
+                        text = "اشتراک ماهانه ۰.۶۷ دلار (۳۰ روز) و اشتراک سالانه ۵ دلار (۳۶۵ روز)؛ پس از پرداخت بلافاصله فعال و پس از اتمام مدت به‌طور خودکار غیرفعال می‌شود.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -549,8 +556,8 @@ private fun SubscriptionPlanCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        if (isInitiatingPayment) "در حال اتصال به BluPay..."
-                        else if (isPaymentConnected) "پرداخت آنلاین با BluPay (${plan.priceFa})"
+                        if (isInitiatingPayment) "در حال انتقال به درگاه پرداخت..."
+                        else if (isPaymentConnected) "انتخاب این طرح و پرداخت (${plan.priceFa})"
                         else "فعال‌سازی با پرداخت آنلاین (به‌زودی)"
                     )
                 }

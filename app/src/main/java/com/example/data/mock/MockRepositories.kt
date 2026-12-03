@@ -116,12 +116,50 @@ class WorkspaceCoordinator(
     fun localStorage(): LocalAccountStorage? = storage
 
     fun applySyncedWorkspace(ws: StoredUserWorkspace) {
-        workspaces[ws.userId] = ws
-        if (activeUserId == ws.userId || activeUserId == null) {
-            activateWorkspace(ws)
+        val checked = downgradeIfPlanExpired(ws, nowProvider())
+        workspaces[checked.userId] = checked
+        if (activeUserId == checked.userId || activeUserId == null) {
+            activateWorkspace(checked)
         }
         storage?.saveAllWorkspaces(workspaces)
         refreshAdminAccounts()
+    }
+
+    private fun downgradeIfPlanExpired(
+        ws: StoredUserWorkspace,
+        nowMillis: Long = nowProvider()
+    ): StoredUserWorkspace {
+        if (ws.isAdmin || ws.normalizedKey == ADMIN_PHONE_KEY) return ws
+        val sub = ws.subscriptionState
+        val expiresAt = sub.planExpiresAtMillis ?: return ws
+        if (sub.activePlan != SubscriptionPlan.FREE && expiresAt > 0L && nowMillis >= expiresAt) {
+            return ws.copy(
+                subscriptionState = sub.copy(
+                    activePlan = SubscriptionPlan.FREE,
+                    planExpiryShamsi = "نامحدود (رایگان)",
+                    planStartedAtMillis = null,
+                    planExpiresAtMillis = null,
+                    lastExpiredPlan = sub.activePlan
+                )
+            )
+        }
+        return ws
+    }
+
+    fun enforceSubscriptionExpiry(nowMillis: Long = nowProvider()): Boolean {
+        val uid = activeUserId ?: return false
+        val existing = workspaces[uid] ?: return false
+        val currentSub = subscriptionFlow.value
+        val candidate = existing.copy(subscriptionState = currentSub)
+        val downgraded = downgradeIfPlanExpired(candidate, nowMillis)
+        if (downgraded.subscriptionState != currentSub) {
+            workspaces[uid] = downgraded
+            subscriptionFlow.value = downgraded.subscriptionState
+            storage?.saveAllWorkspaces(workspaces)
+            refreshAdminAccounts()
+            return true
+        }
+        return false
     }
 
     /**
@@ -197,9 +235,12 @@ class WorkspaceCoordinator(
         val existing = workspaces[userId] ?: return
         val nowMillis = nowProvider()
         val todayStr = ShamsiDateUtils.today().toNumericString()
-        val updated = existing.copy(
-            lastLoginAtMillis = nowMillis,
-            lastLoginAtShamsi = todayStr
+        val updated = downgradeIfPlanExpired(
+            existing.copy(
+                lastLoginAtMillis = nowMillis,
+                lastLoginAtShamsi = todayStr
+            ),
+            nowMillis
         )
         workspaces[userId] = updated
         storage?.saveAllWorkspaces(workspaces)
@@ -207,15 +248,17 @@ class WorkspaceCoordinator(
     }
 
     private fun activateWorkspace(ws: StoredUserWorkspace) {
-        activeUserId = ws.userId
-        sessionFlow.value = ws.toUserSession()
-        storeProfileFlow.value = ws.storeProfile
-        customersFlow.value = ws.customers
-        catalogFlow.value = ws.catalogItems
-        documentsFlow.value = ws.documents
-        subscriptionFlow.value = ws.subscriptionState
-        sequenceCounter.set(ws.nextSequence.coerceAtLeast(1001))
-        storage?.setActiveUserId(ws.userId)
+        val checked = downgradeIfPlanExpired(ws, nowProvider())
+        workspaces[checked.userId] = checked
+        activeUserId = checked.userId
+        sessionFlow.value = checked.toUserSession()
+        storeProfileFlow.value = checked.storeProfile
+        customersFlow.value = checked.customers
+        catalogFlow.value = checked.catalogItems
+        documentsFlow.value = checked.documents
+        subscriptionFlow.value = checked.subscriptionState
+        sequenceCounter.set(checked.nextSequence.coerceAtLeast(1001))
+        storage?.setActiveUserId(checked.userId)
     }
 
     fun persistCurrentWorkspace() {
@@ -223,18 +266,22 @@ class WorkspaceCoordinator(
         val existing = workspaces[uid] ?: return
         val nowMillis = nowProvider()
         val todayStr = ShamsiDateUtils.today().toNumericString()
-        val updated = existing.copy(
-            storeProfile = storeProfileFlow.value,
-            customers = customersFlow.value,
-            catalogItems = catalogFlow.value,
-            documents = documentsFlow.value,
-            nextSequence = sequenceCounter.get(),
-            subscriptionState = subscriptionFlow.value,
-            lastQuotaDay = todayStr,
-            lastLoginAtMillis = maxOf(existing.lastLoginAtMillis, nowMillis),
-            lastLoginAtShamsi = todayStr
+        val updated = downgradeIfPlanExpired(
+            existing.copy(
+                storeProfile = storeProfileFlow.value,
+                customers = customersFlow.value,
+                catalogItems = catalogFlow.value,
+                documents = documentsFlow.value,
+                nextSequence = sequenceCounter.get(),
+                subscriptionState = subscriptionFlow.value,
+                lastQuotaDay = todayStr,
+                lastLoginAtMillis = maxOf(existing.lastLoginAtMillis, nowMillis),
+                lastLoginAtShamsi = todayStr
+            ),
+            nowMillis
         )
         workspaces[uid] = updated
+        subscriptionFlow.value = updated.subscriptionState
         sessionFlow.value = updated.toUserSession()
         storage?.saveAllWorkspaces(workspaces)
         refreshAdminAccounts()
@@ -539,14 +586,26 @@ class WorkspaceCoordinator(
     private fun updateLocalTargetPlan(targetUserId: String, plan: SubscriptionPlan): Result<Unit> {
         val target = workspaces[targetUserId]
             ?: return Result.failure(IllegalArgumentException("کاربر مورد نظر یافت نشد."))
-        val expiry = when (plan) {
-            SubscriptionPlan.FREE -> "نامحدود (رایگان)"
-            SubscriptionPlan.MONTHLY -> ShamsiDateUtils.addDaysFromToday(30).toNumericString()
-            SubscriptionPlan.YEARLY -> ShamsiDateUtils.addDaysFromToday(365).toNumericString()
+        val nowMillis = nowProvider()
+        val (expiry, startedAt, expiresAt) = when (plan) {
+            SubscriptionPlan.FREE -> Triple("نامحدود (رایگان)", null, null)
+            SubscriptionPlan.MONTHLY -> Triple(
+                ShamsiDateUtils.addDaysFromToday(30).toNumericString(),
+                nowMillis,
+                nowMillis + PLAN_MONTHLY_MILLIS
+            )
+            SubscriptionPlan.YEARLY -> Triple(
+                ShamsiDateUtils.addDaysFromToday(365).toNumericString(),
+                nowMillis,
+                nowMillis + PLAN_YEARLY_MILLIS
+            )
         }
         val updatedSub = target.subscriptionState.copy(
             activePlan = plan,
-            planExpiryShamsi = expiry
+            planExpiryShamsi = expiry,
+            planStartedAtMillis = startedAt,
+            planExpiresAtMillis = expiresAt,
+            lastExpiredPlan = null
         )
         workspaces[targetUserId] = target.copy(subscriptionState = updatedSub)
         if (activeUserId == targetUserId) {
@@ -610,6 +669,8 @@ class WorkspaceCoordinator(
         const val ADMIN_PHONE_KEY = "09145827568"
         const val INACTIVITY_EXPIRY_DAYS = 365L
         const val INACTIVITY_EXPIRY_MILLIS = INACTIVITY_EXPIRY_DAYS * 24L * 60L * 60L * 1000L
+        const val PLAN_MONTHLY_MILLIS = 30L * 24L * 60L * 60L * 1000L
+        const val PLAN_YEARLY_MILLIS = 365L * 24L * 60L * 60L * 1000L
         private const val ADMIN_USER_ID = "admin_09145827568"
         private const val ADMIN_PASSWORD_SHA256 =
             "602e5691a815434ab897732898b68507d1ad0d4a042e44b0de78f2b208307c2a"
@@ -803,6 +864,7 @@ class MockSubscriptionRepository(
     override val subscriptionState: StateFlow<SubscriptionState> = coordinator.subscriptionFlow.asStateFlow()
 
     override suspend fun consumeDailyQuotaIfApplicable(): Result<Unit> {
+        coordinator.enforceSubscriptionExpiry()
         val current = coordinator.subscriptionFlow.value
         if (current.activePlan == SubscriptionPlan.FREE && current.finalizedTodayCount >= current.dailyFreeLimit) {
             return Result.failure(
@@ -821,15 +883,27 @@ class MockSubscriptionRepository(
         if (plan != SubscriptionPlan.FREE && coordinator.sessionFlow.value?.isAdmin != true) {
             return
         }
-        val expiry = when (plan) {
-            SubscriptionPlan.FREE -> "نامحدود (پلن پایه)"
-            SubscriptionPlan.MONTHLY -> ShamsiDateUtils.addDaysFromToday(30).toNumericString()
-            SubscriptionPlan.YEARLY -> ShamsiDateUtils.addDaysFromToday(365).toNumericString()
+        val nowMillis = System.currentTimeMillis()
+        val (expiry, startedAt, expiresAt) = when (plan) {
+            SubscriptionPlan.FREE -> Triple("نامحدود (پلن پایه)", null, null)
+            SubscriptionPlan.MONTHLY -> Triple(
+                ShamsiDateUtils.addDaysFromToday(30).toNumericString(),
+                nowMillis,
+                nowMillis + WorkspaceCoordinator.PLAN_MONTHLY_MILLIS
+            )
+            SubscriptionPlan.YEARLY -> Triple(
+                ShamsiDateUtils.addDaysFromToday(365).toNumericString(),
+                nowMillis,
+                nowMillis + WorkspaceCoordinator.PLAN_YEARLY_MILLIS
+            )
         }
         coordinator.subscriptionFlow.update {
             it.copy(
                 activePlan = plan,
-                planExpiryShamsi = expiry
+                planExpiryShamsi = expiry,
+                planStartedAtMillis = startedAt,
+                planExpiresAtMillis = expiresAt,
+                lastExpiredPlan = null
             )
         }
         coordinator.persistCurrentWorkspace()

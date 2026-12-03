@@ -368,6 +368,11 @@ class CloudAccountService(
             subObj.optString("lastQuotaDay", obj.optString("lastQuotaDay", todayNumeric))
         ).ifBlank { todayNumeric }
 
+        val startedAtMillis = subObj.optLong("planStartedAtMillis", 0L).takeIf { it > 0L }
+        val expiresAtMillis = subObj.optLong("planExpiresAtMillis", 0L).takeIf { it > 0L }
+        val lastExpiredPlan = subObj.optString("lastExpiredPlan").takeIf { it.isNotBlank() && it != "null" }
+            ?.let { runCatching { SubscriptionPlan.valueOf(it) }.getOrNull() }
+
         val subscriptionState = SubscriptionState(
             activePlan = activePlan,
             dailyFreeLimit = subObj.optInt("dailyFreeLimit", 1),
@@ -378,7 +383,10 @@ class CloudAccountService(
                     SubscriptionPlan.MONTHLY -> "فعال (ماهانه)"
                     SubscriptionPlan.YEARLY -> if (isAdmin) "نامحدود (ادمین)" else "فعال (سالانه)"
                 }
-            }
+            },
+            planStartedAtMillis = startedAtMillis,
+            planExpiresAtMillis = expiresAtMillis,
+            lastExpiredPlan = lastExpiredPlan
         )
 
         val nextSequence = if (obj.has("nextSeq")) {
@@ -448,6 +456,9 @@ class CloudAccountService(
                 put("finalizedToday", ws.subscriptionState.finalizedTodayCount)
                 put("lastQuotaDay", ShamsiDateUtils.toPersianDigits(ws.lastQuotaDay))
                 put("planExpiryShamsi", ws.subscriptionState.planExpiryShamsi)
+                ws.subscriptionState.planStartedAtMillis?.let { put("planStartedAtMillis", it) }
+                ws.subscriptionState.planExpiresAtMillis?.let { put("planExpiresAtMillis", it) }
+                ws.subscriptionState.lastExpiredPlan?.let { put("lastExpiredPlan", it.name) }
             })
         }
     }
