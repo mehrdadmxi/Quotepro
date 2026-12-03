@@ -4,7 +4,7 @@
  * از Cloudflare KV (با نام QUOTEPRO_KV) یا Cloudflare D1 (با نام QUOTEPRO_DB) پشتیبانی می‌کند.
  */
 
-const ADMIN_IDENTITY = "09145827568";
+const ADMIN_IDENTITY = "mehrdadmxi";
 const ADMIN_PASSWORD_SHA256 = "602e5691a815434ab897732898b68507d1ad0d4a042e44b0de78f2b208307c2a";
 const INACTIVITY_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000;
 const PLAN_DURATION_MS = {
@@ -509,7 +509,7 @@ export async function onRequestPost(context) {
       if (identity === ADMIN_IDENTITY) {
         return jsonResponse(
           request,
-          { ok: false, error: "این شماره تماس متعلق به مدیریت سیستم است و قابل ثبت‌نام مجدد نیست." },
+          { ok: false, error: "این شناسه متعلق به مدیریت سیستم است و قابل ثبت‌نام مجدد نیست." },
           403
         );
       }
@@ -574,7 +574,7 @@ export async function onRequestPost(context) {
         let adminRecord = await storage.getJson(accountKey(ADMIN_IDENTITY));
         if (!adminRecord) {
           adminRecord = createWorkspaceRecord({
-            userId: "admin_09145827568",
+            userId: "admin_mehrdadmxi",
             fullName: "مدیریت سیستم QuotePro",
             storeName: "مدیریت QuotePro",
             guildName: "مدیریت پلتفرم",

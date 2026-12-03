@@ -104,11 +104,11 @@ class CloudSyncRobolectricTest {
                 "login" -> {
                     val identity = req.optString("phoneOrEmail").trim().lowercase()
                     val pass = req.optString("password")
-                    if (identity == "09145827568" && pass == "09367113091mM@") {
+                    if (identity == "mehrdadmxi" && pass == "09367113091mM@") {
                         val adminWs = JSONObject()
-                            .put("userId", "admin_09145827568")
-                            .put("identity", "09145827568")
-                            .put("phoneOrEmail", "09145827568")
+                            .put("userId", "admin_mehrdadmxi")
+                            .put("identity", "mehrdadmxi")
+                            .put("phoneOrEmail", "mehrdadmxi")
                             .put("createdAtMillis", 1_760_000_000_000L)
                             .put("createdAtShamsi", "1405/09/10")
                             .put("lastLoginAtMillis", 1_760_000_000_000L)
@@ -116,9 +116,9 @@ class CloudSyncRobolectricTest {
                             .put(
                                 "session",
                                 JSONObject()
-                                    .put("userId", "admin_09145827568")
+                                    .put("userId", "admin_mehrdadmxi")
                                     .put("fullName", "مدیریت سیستم QuotePro")
-                                    .put("phoneOrEmail", "09145827568")
+                                    .put("phoneOrEmail", "mehrdadmxi")
                                     .put("isAdmin", true)
                             )
                             .put(
@@ -402,7 +402,7 @@ class CloudSyncRobolectricTest {
 
         // خروج و ورود با ادمین برای مشاهده و تغییر طرح کاربر ابری
         authRepo.signOut()
-        assertTrue(authRepo.signIn("09145827568", "09367113091mM@").isSuccess)
+        assertTrue(authRepo.signIn("mehrdadmxi", "09367113091mM@").isSuccess)
         adminRepo.refreshAccounts()
         assertTrue(adminRepo.accounts.value.any { it.userId == "usr_web_101" })
         assertTrue(adminRepo.updateUserSubscription("usr_web_101", SubscriptionPlan.YEARLY).isSuccess)

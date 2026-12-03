@@ -159,7 +159,7 @@ class QuoteProCoreUnitTest {
         assertTrue(adminRepo.updateUserSubscription(userId, SubscriptionPlan.MONTHLY).isFailure)
 
         // ورود با حساب ادمین و فعال‌سازی اشتراک ماهانه برای کاربر
-        assertTrue(authRepo.signIn("09145827568", "09367113091mM@").isSuccess)
+        assertTrue(authRepo.signIn("mehrdadmxi", "09367113091mM@").isSuccess)
         assertTrue(adminRepo.updateUserSubscription(userId, SubscriptionPlan.MONTHLY).isSuccess)
 
         // ورود مجدد به حساب کاربر و بررسی نامحدود شدن اشتراک
@@ -185,7 +185,7 @@ class QuoteProCoreUnitTest {
         ).getOrThrow().userId
 
         authRepo.signOut()
-        assertTrue(authRepo.signIn("09145827568", "09367113091mM@").isSuccess)
+        assertTrue(authRepo.signIn("mehrdadmxi", "09367113091mM@").isSuccess)
         assertTrue(adminRepo.updateUserSubscription(userId, SubscriptionPlan.MONTHLY).isSuccess)
         authRepo.signOut()
 
@@ -211,7 +211,7 @@ class QuoteProCoreUnitTest {
 
         // اشتراک سالانه نیز پس از ۳۶۵ روز منقضی می‌شود
         authRepo.signOut()
-        assertTrue(authRepo.signIn("09145827568", "09367113091mM@").isSuccess)
+        assertTrue(authRepo.signIn("mehrdadmxi", "09367113091mM@").isSuccess)
         assertTrue(adminRepo.updateUserSubscription(userId, SubscriptionPlan.YEARLY).isSuccess)
         authRepo.signOut()
         assertTrue(authRepo.signIn("09125551234", "SubUser@2026").isSuccess)
@@ -231,14 +231,14 @@ class QuoteProCoreUnitTest {
             fullName = "متفرقه",
             storeName = "فروشگاه جعلی",
             guildName = "فنی",
-            phoneOrEmail = "09145827568",
+            phoneOrEmail = "mehrdadmxi",
             password = "Password@123"
         )
         assertTrue(registerAdmin.isFailure)
 
-        assertTrue(authRepo.signIn("09145827568", "WrongPass@1").isFailure)
+        assertTrue(authRepo.signIn("mehrdadmxi", "WrongPass@1").isFailure)
 
-        val adminLogin = authRepo.signIn("09145827568", "09367113091mM@")
+        val adminLogin = authRepo.signIn("mehrdadmxi", "09367113091mM@")
         assertTrue(adminLogin.isSuccess)
         assertTrue(adminLogin.getOrThrow().isAdmin)
     }
@@ -294,7 +294,7 @@ class QuoteProCoreUnitTest {
             ).isFailure
         )
         assertTrue(authRepo.signIn("09124445566", "1234").isFailure)
-        assertTrue(authRepo.signIn("09145827568", "1234").isFailure)
+        assertTrue(authRepo.signIn("mehrdadmxi", "1234").isFailure)
     }
 
     @Test
@@ -315,7 +315,7 @@ class QuoteProCoreUnitTest {
         assertTrue(reg.isSuccess)
         storeRepo.updateStoreProfile(storeRepo.storeProfile.value.copy(phone = "02188990011"))
 
-        assertTrue(authRepo.signIn("09145827568", "09367113091mM@").isSuccess)
+        assertTrue(authRepo.signIn("mehrdadmxi", "09367113091mM@").isSuccess)
         authRepo.signOut()
 
         // ۳۶۴ روز عدم ورود: پروفایل همچنان محفوظ می‌ماند
@@ -330,7 +330,7 @@ class QuoteProCoreUnitTest {
         val expiredSignIn = authRepo.signIn("09127778899", "Strong@123")
         assertTrue(expiredSignIn.isFailure)
 
-        assertTrue(authRepo.signIn("09145827568", "09367113091mM@").isSuccess)
+        assertTrue(authRepo.signIn("mehrdadmxi", "09367113091mM@").isSuccess)
         assertTrue(adminRepo.accounts.value.none { it.phoneOrEmail == "09127778899" })
 
         // بررسی اطلاع‌رسانی حذف خودکار در صورت منقضی شدن نشست فعال

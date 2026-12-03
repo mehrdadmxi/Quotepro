@@ -337,7 +337,7 @@ class WorkspaceCoordinator(
         }
         if (key == ADMIN_PHONE_KEY) {
             return Result.failure(
-                IllegalArgumentException("این شماره تماس متعلق به مدیریت سیستم است و قابل ثبت‌نام مجدد نیست.")
+                IllegalArgumentException("این شناسه متعلق به مدیریت سیستم است و قابل ثبت‌نام مجدد نیست.")
             )
         }
 
@@ -666,12 +666,12 @@ class WorkspaceCoordinator(
     }
 
     companion object {
-        const val ADMIN_PHONE_KEY = "09145827568"
+        const val ADMIN_PHONE_KEY = "mehrdadmxi"
         const val INACTIVITY_EXPIRY_DAYS = 365L
         const val INACTIVITY_EXPIRY_MILLIS = INACTIVITY_EXPIRY_DAYS * 24L * 60L * 60L * 1000L
         const val PLAN_MONTHLY_MILLIS = 30L * 24L * 60L * 60L * 1000L
         const val PLAN_YEARLY_MILLIS = 365L * 24L * 60L * 60L * 1000L
-        private const val ADMIN_USER_ID = "admin_09145827568"
+        private const val ADMIN_USER_ID = "admin_mehrdadmxi"
         private const val ADMIN_PASSWORD_SHA256 =
             "602e5691a815434ab897732898b68507d1ad0d4a042e44b0de78f2b208307c2a"
     }

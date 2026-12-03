@@ -119,24 +119,14 @@ fun QuoteProApp() {
     val currentRoute = currentDestination?.route
 
     val isAdminUser = session?.isAdmin == true
-    val navItems = if (isAdminUser) {
-        mainNavItems + BottomNavItem(
-            QuoteProRoutes.ADMIN_PANEL,
-            "ادمین",
-            Icons.Filled.AdminPanelSettings,
-            Icons.Outlined.AdminPanelSettings
-        )
-    } else {
-        mainNavItems
-    }
+    val navItems = mainNavItems
 
     val showMainChrome = currentRoute in setOf(
         QuoteProRoutes.DASHBOARD,
         QuoteProRoutes.DOCUMENTS,
         QuoteProRoutes.CUSTOMERS,
         QuoteProRoutes.CATALOG,
-        QuoteProRoutes.ACCOUNT,
-        QuoteProRoutes.ADMIN_PANEL
+        QuoteProRoutes.ACCOUNT
     )
 
     val dashboardViewModel: DashboardViewModel = viewModel()
@@ -221,7 +211,7 @@ fun QuoteProApp() {
             Box(modifier = Modifier.weight(1f)) {
                 NavHost(
                     navController = navController,
-                    startDestination = QuoteProRoutes.DASHBOARD
+                    startDestination = if (isAdminUser) QuoteProRoutes.ADMIN_PANEL else QuoteProRoutes.DASHBOARD
                 ) {
                     composable(QuoteProRoutes.DASHBOARD) {
                         DashboardScreen(
@@ -258,14 +248,14 @@ fun QuoteProApp() {
                         AccountSubscriptionScreen(
                             viewModel = subscriptionViewModel,
                             onOpenStoreProfile = { navController.navigate(QuoteProRoutes.STORE_PROFILE) },
-                            onOpenTemplates = { navController.navigate(QuoteProRoutes.templates()) },
-                            onOpenAdminPanel = { navigateTopLevel(QuoteProRoutes.ADMIN_PANEL) }
+                            onOpenTemplates = { navController.navigate(QuoteProRoutes.templates()) }
                         )
                     }
 
                     composable(QuoteProRoutes.ADMIN_PANEL) {
                         AdminPanelScreen(
-                            viewModel = adminViewModel
+                            viewModel = adminViewModel,
+                            onSignOutClick = { authViewModel.signOut() }
                         )
                     }
 

@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Lock
@@ -73,7 +72,6 @@ fun AccountSubscriptionScreen(
     viewModel: SubscriptionViewModel,
     onOpenStoreProfile: () -> Unit,
     onOpenTemplates: () -> Unit,
-    onOpenAdminPanel: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -254,20 +252,6 @@ fun AccountSubscriptionScreen(
                         }
                     }
 
-                    if (state.userSession?.isAdmin == true) {
-                        Button(
-                            onClick = onOpenAdminPanel,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("account_admin_panel_button"),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("ورود به پنل مدیریت کاربران و اشتراک‌ها")
-                        }
-                    }
                 }
             }
 

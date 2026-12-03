@@ -10,7 +10,7 @@
   const ACTIVE_USER_KEY = "quotepro_active_user_v2";
   const AUTH_TOKEN_KEY = "quotepro_auth_token_v2";
   const PENDING_PAYMENT_KEY = "quotepro_pending_payment_v2";
-  const ADMIN_IDENTITY = "09145827568";
+  const ADMIN_IDENTITY = "mehrdadmxi";
   const ADMIN_PASSWORD_HASH = "602e5691a815434ab897732898b68507d1ad0d4a042e44b0de78f2b208307c2a";
   const INACTIVITY_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000;
   const PLAN_DURATION_MS = {
@@ -1963,7 +1963,6 @@
             </p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${state.session?.isAdmin ? `<button class="btn btn-navy" data-nav="admin">ورود به پنل ادمین</button>` : ""}
             <button class="btn btn-danger" data-action="logout">خروج از حساب</button>
           </div>
         </div>
@@ -2080,7 +2079,7 @@
             <h1 class="page-title">پنل مدیریت سیستم و اشتراک کاربران</h1>
             <p class="page-sub">مدیریت فروشگاه‌ها، فعال‌سازی اشتراک ماهانه/سالانه و بازنشانی سهمیه روزانه</p>
           </div>
-          <button class="btn btn-outline" data-nav="dashboard">بازگشت به داشبورد</button>
+          <button class="btn btn-danger" data-action="logout">خروج از حساب</button>
         </div>
 
         <div class="grid-4">
@@ -2321,6 +2320,22 @@
       return;
     }
 
+    if (state.session?.isAdmin) {
+      if (state.identity !== ADMIN_IDENTITY) {
+        state.session.isAdmin = false;
+      } else {
+        ui.route = "admin";
+        root.innerHTML = `
+          <div style="max-width:1100px;margin:0 auto;padding:24px 18px;">
+            ${renderAdminPanel()}
+          </div>
+          ${ui.toast ? `<div class="toast">${esc(ui.toast)}</div>` : ""}
+        `;
+        bindEvents();
+        return;
+      }
+    }
+
     const navItems = [
       ["dashboard", "داشبورد"],
       ["documents", "اسناد"],
@@ -2330,9 +2345,6 @@
       ["store", "فروشگاه"],
       ["account", "حساب"]
     ];
-    if (state.session?.isAdmin) {
-      navItems.push(["admin", "ادمین"]);
-    }
 
     const mobileNavItems = [
       ["dashboard", "داشبورد"],
@@ -2341,9 +2353,6 @@
       ["catalog", "کالاها"],
       ["account", "حساب"]
     ];
-    if (state.session?.isAdmin) {
-      mobileNavItems.push(["admin", "ادمین"]);
-    }
 
     let bodyHtml = "";
     switch (ui.route) {
@@ -2356,7 +2365,6 @@
       case "detail": bodyHtml = renderDocumentDetail(); break;
       case "templates": bodyHtml = renderTemplates(); break;
       case "account": bodyHtml = renderAccount(); break;
-      case "admin": bodyHtml = renderAdminPanel(); break;
       default: bodyHtml = renderDashboard();
     }
 
@@ -2696,7 +2704,7 @@
           let adminWorkspace = accounts.find((a) => a.identity === ADMIN_IDENTITY);
           if (!adminWorkspace) {
             adminWorkspace = createEmptyWorkspace({
-              userId: "usr_admin_09145827568",
+              userId: "usr_admin_mehrdadmxi",
               fullName: "مدیریت سیستم QuotePro",
               storeName: "مدیریت QuotePro",
               guildName: "پنل مدیریت",
@@ -3645,6 +3653,10 @@
     showToast(initialPlanExpiredToast);
   }
   syncActiveWorkspaceFromCloud().then(async () => {
+    if (state?.session?.isAdmin && state.identity === ADMIN_IDENTITY) {
+      refreshAdminCloudAccounts();
+      return;
+    }
     if (ui.pendingPayment && state) {
       await checkPendingBluPayOrder(!urlOrder);
       if (ui.pendingPayment && state) {
