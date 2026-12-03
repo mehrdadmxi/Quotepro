@@ -125,17 +125,47 @@ data class SignaturePoint(val x: Float, val y: Float)
 data class SignatureStroke(val points: List<SignaturePoint>)
 
 /**
- * سبک بصری و سطح دسترسی قالب سند.
+ * سطح دسترسی و اشتراک مورد نیاز برای قالب سند.
  */
 enum class TemplateTier(val labelFa: String) {
     FREE("رایگان"),
-    PAID("حرفه‌ای")
+    MONTHLY("اشتراک ماهانه"),
+    YEARLY("اختصاصی سالانه");
+
+    fun isUnlockedFor(plan: SubscriptionPlan, isAdmin: Boolean = false): Boolean {
+        if (isAdmin) return true
+        return when (this) {
+            FREE -> true
+            MONTHLY -> plan == SubscriptionPlan.MONTHLY || plan == SubscriptionPlan.YEARLY
+            YEARLY -> plan == SubscriptionPlan.YEARLY
+        }
+    }
+
+    fun requiredPlan(): SubscriptionPlan? = when (this) {
+        FREE -> null
+        MONTHLY -> SubscriptionPlan.MONTHLY
+        YEARLY -> SubscriptionPlan.YEARLY
+    }
 }
 
 enum class TemplateCategory(val labelFa: String) {
     SIMPLE("ساده"),
     FORMAL("رسمی"),
     LUXURY("لوکس")
+}
+
+/**
+ * سبک ساختاری و گرافیکی متمایز هر قالب سند رسمی.
+ */
+enum class TemplateLayoutStyle {
+    CLEAN_MINIMAL,
+    CLASSIC_NAVY,
+    EXECUTIVE_SPLIT,
+    COMMERCE_LEDGER,
+    OFFICIAL_LEDGER,
+    ROYAL_GOLD_FRAME,
+    DIPLOMATIC_BORDER,
+    IMPERIAL_CERTIFICATE
 }
 
 /**
@@ -149,7 +179,9 @@ data class DocumentTemplate(
     val tier: TemplateTier,
     val primaryHex: Long,
     val accentHex: Long,
-    val isDarkHeader: Boolean
+    val isDarkHeader: Boolean,
+    val layoutStyle: TemplateLayoutStyle = TemplateLayoutStyle.CLASSIC_NAVY,
+    val badgeTagFa: String = ""
 )
 
 /**
@@ -210,8 +242,8 @@ enum class SubscriptionPlan(
         descriptionFa = "مناسب تست اولیه و صدور محدود روزانه",
         featuresFa = listOf(
             "نهایی‌سازی روزانه حداکثر ۱ سند (پیش‌فاکتور یا فاکتور)",
-            "مدیریت مشتریان، کاتالوگ کالا و قالب‌های پایه",
-            "خروجی PDF استاندارد"
+            "دسترسی به ۲ قالب پایه و کلاسیک + پیش‌نمایش همه ۸ قالب",
+            "مدیریت مشتریان، کاتالوگ کالا و خروجی PDF استاندارد"
         )
     ),
     MONTHLY(
@@ -219,11 +251,11 @@ enum class SubscriptionPlan(
         priceFa = "۰.۶۷ دلار",
         periodFa = "۳۰ روزه (0.67 USDT)",
         dailyLimit = null,
-        descriptionFa = "دسترسی کامل و نامحدود به همه امکانات برای یک ماه",
+        descriptionFa = "صدور نامحدود + باز شدن قالب‌های شرکتی، بازرگانی و حقوقی",
         featuresFa = listOf(
             "صدور و نهایی‌سازی نامحدود پیش‌فاکتور و فاکتور در ماه",
-            "دسترسی کامل به تمام قالب‌های رسمی و لوکس + QR و امضا",
-            "ساخت هوشمند اقلام و متن ارسال با هوش مصنوعی (AI)",
+            "فعال‌سازی ۵ قالب رسمی و شرکتی (۲ رایگان + ۳ قالب حرفه‌ای ماهانه)",
+            "ساخت هوشمند اقلام و متن ارسال با هوش مصنوعی (AI) + QR و امضا",
             "همگام‌سازی ابری حساب بین وب‌سایت و اپلیکیشن اندروید",
             "فعال‌سازی آنی بعد از پرداخت و غیرفعال‌سازی خودکار پس از ۳۰ روز"
         )
@@ -233,12 +265,12 @@ enum class SubscriptionPlan(
         priceFa = "۵ دلار",
         periodFa = "۳۶۵ روزه (5.00 USDT)",
         dailyLimit = null,
-        descriptionFa = "تمام امکانات نسخه حرفه‌ای برای یک سال کامل با ۳۸٪ صرفه‌جویی",
+        descriptionFa = "تمام ۸ قالب رسمی و تشریفاتی VIP برای یک سال با ۳۸٪ صرفه‌جویی",
         featuresFa = listOf(
-            "شامل تمام امکانات اشتراک ماهانه به‌صورت نامحدود در طول ۱ سال",
+            "فعال‌سازی تمام ۸ قالب سند (شامل ۳ قالب تشریفاتی VIP و لوکس انحصاری سالانه)",
+            "صدور و نهایی‌سازی نامحدود اسناد به‌مدت ۱ سال کامل بدون نیاز به تمدید ماهانه",
             "۳۸٪ صرفه‌جویی (۵ دلار به‌جای ۸.۰۴ دلار برای ۱۲ ماه)",
-            "بدون نیاز به تمدید ماهانه و اولویت در دریافت قابلیت‌های جدید",
-            "همگام‌سازی کامل ابری بین وب و اندروید",
+            "همگام‌سازی کامل ابری بین وب و اندروید + دستیار هوش مصنوعی (AI)",
             "فعال‌سازی آنی بعد از پرداخت و غیرفعال‌سازی خودکار پس از ۳۶۵ روز"
         )
     )

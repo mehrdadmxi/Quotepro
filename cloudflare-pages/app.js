@@ -579,14 +579,183 @@
     };
   }
 
-  // --- کاتالوگ قالب‌های رسمی و جذاب فاکتور و پیش‌فاکتور ---
+  // --- کاتالوگ ۸ قالب رسمی، شرکتی و تشریفاتی پیش‌فاکتور و فاکتور با تفکیک سطح اشتراک ---
   const TEMPLATES = [
-    { id: "tpl_formal", nameFa: "رسمی سرمه‌ای کلاسیک", desc: "کادربندی رسمی دو ستونه با جدول شماره ردیف اداری", cat: "رسمی", primary: "#0F2744", accent: "#E2E8F0", darkHeader: true },
-    { id: "tpl_simple", nameFa: "سفید رسمی مینیمال", desc: "طراحی روشن، تمیز و خوانا مناسب چاپ روزانه", cat: "ساده", primary: "#1D4ED8", accent: "#EFF6FF", darkHeader: false },
-    { id: "tpl_royal_blue", nameFa: "سازمانی آبی لاجوردی", desc: "سربرگ رسمی آبی لاجوردی مناسب شرکت‌ها و سازمان‌ها", cat: "رسمی", primary: "#1E3A8A", accent: "#DBEAFE", darkHeader: true },
-    { id: "tpl_emerald_trade", nameFa: "تجاری سبز زمردی", desc: "سبک رسمی بازرگانی با تفکیک دقیق ستون‌های مالی", cat: "رسمی", primary: "#065F46", accent: "#D1FAE5", darkHeader: true },
-    { id: "tpl_luxury", nameFa: "تشریفاتی زغالی و طلایی", desc: "کادر دوخطی رسمی با نوار طلایی ویژه برندهای ممتاز", cat: "لوکس", primary: "#111827", accent: "#C99A2E", darkHeader: true }
+    {
+      id: "tpl_simple",
+      nameFa: "سفید اداری مینیمال",
+      desc: "طراحی سفید، خوانا و استاندارد با حاشیه ظریف؛ مناسب چاپ سریع و روزانه",
+      cat: "ساده",
+      tier: "FREE",
+      layout: "CLEAN_MINIMAL",
+      badgeTagFa: "پایه • استاندارد",
+      primary: "#1E293B",
+      accent: "#E2E8F0",
+      darkHeader: false
+    },
+    {
+      id: "tpl_formal",
+      nameFa: "رسمی سرمه‌ای کلاسیک",
+      desc: "سربرگ سرمه‌ای سازمانی با باکس تجمیعی فروشنده/خریدار و جدول رسمی ردیف‌دار",
+      cat: "رسمی",
+      tier: "FREE",
+      layout: "CLASSIC_NAVY",
+      badgeTagFa: "کلاسیک سازمانی",
+      primary: "#0F2744",
+      accent: "#CBD5E1",
+      darkHeader: true
+    },
+    {
+      id: "tpl_royal_blue",
+      nameFa: "شرکتی دو‌ستونه آبی لاجوردی",
+      desc: "کارت‌های مجزای فروشنده و خریدار در کنار هم، نوار تاکیدی کناری و خلاصه مالی برجسته",
+      cat: "رسمی",
+      tier: "MONTHLY",
+      layout: "EXECUTIVE_SPLIT",
+      badgeTagFa: "ستونی مدرن",
+      primary: "#1E3A8A",
+      accent: "#93C5FD",
+      darkHeader: true
+    },
+    {
+      id: "tpl_emerald_trade",
+      nameFa: "بازرگانی سبز زمردی (کددار)",
+      desc: "دفتر بازرگانی رسمی با ستون‌بندی عمودی کامل، تفکیک کد اقتصادی و مهر فروشگاهی",
+      cat: "رسمی",
+      tier: "MONTHLY",
+      layout: "COMMERCE_LEDGER",
+      badgeTagFa: "بازرگانی رسمی",
+      primary: "#065F46",
+      accent: "#D1FAE5",
+      darkHeader: true
+    },
+    {
+      id: "tpl_burgundy_legal",
+      nameFa: "حقوقی و قراردادی عنابی کلاسیک",
+      desc: "قاب دوخطی عنابی و کاغذ کرم تشریفاتی با سربرگ اسنادی ویژه قراردادها و مناقصات",
+      cat: "رسمی",
+      tier: "MONTHLY",
+      layout: "OFFICIAL_LEDGER",
+      badgeTagFa: "قراردادی ویژه",
+      primary: "#6B1D2F",
+      accent: "#F3D5B5",
+      darkHeader: true
+    },
+    {
+      id: "tpl_luxury",
+      nameFa: "تشریفاتی VIP زغالی و طلایی",
+      desc: "قاب طلایی دوخطی، سربرگ مشکی زغالی با پلاک مبلغ طلایی؛ ویژه برندهای ممتاز",
+      cat: "لوکس",
+      tier: "YEARLY",
+      layout: "ROYAL_GOLD_FRAME",
+      badgeTagFa: "VIP طلایی",
+      primary: "#111827",
+      accent: "#C99A2E",
+      darkHeader: true
+    },
+    {
+      id: "tpl_diplomatic_teal",
+      nameFa: "دیپلماتیک فیروزه‌ای و پلاتینیوم",
+      desc: "طراحی مدرن با سربرگ فیروزه‌ای عمیق، نوار پلاتینیوم و کارت دو‌ستونه اجرایی",
+      cat: "لوکس",
+      tier: "YEARLY",
+      layout: "DIPLOMATIC_BORDER",
+      badgeTagFa: "دیپلماتیک مدرن",
+      primary: "#0E4D5C",
+      accent: "#38BDF8",
+      darkHeader: true
+    },
+    {
+      id: "tpl_imperial_crimson",
+      nameFa: "سلطنتی لاجورد و رزگلد (سند ممتاز)",
+      desc: "گواهی‌نامه مالی دوخطی لاجوردی با حاشیه رزگلد، سربرگ مدالی و پلاک مهر تشریفاتی",
+      cat: "لوکس",
+      tier: "YEARLY",
+      layout: "IMPERIAL_CERTIFICATE",
+      badgeTagFa: "ممتاز سالانه",
+      primary: "#1A1B41",
+      accent: "#D49B7E",
+      darkHeader: true
+    }
   ];
+
+  function getTemplateById(id) {
+    return TEMPLATES.find((t) => t.id === id) || TEMPLATES.find((t) => t.id === "tpl_formal") || TEMPLATES[0];
+  }
+
+  function isTemplateUnlocked(tpl, acc = state) {
+    if (!tpl) return true;
+    const isAdmin = acc?.session?.isAdmin === true && acc?.identity === ADMIN_IDENTITY;
+    if (isAdmin) return true;
+    const plan = acc?.subscription?.plan || "FREE";
+    if (tpl.tier === "FREE") return true;
+    if (tpl.tier === "MONTHLY") return plan === "MONTHLY" || plan === "YEARLY";
+    if (tpl.tier === "YEARLY") return plan === "YEARLY";
+    return false;
+  }
+
+  function templateTierMeta(tier) {
+    if (tier === "MONTHLY") {
+      return {
+        label: "اشتراک ماهانه",
+        shortLabel: "ماهانه",
+        cls: "tier-monthly",
+        requiredPlan: "MONTHLY",
+        upgradeLabel: "ارتقا به اشتراک ماهانه (۰.۶۷ دلار)",
+        promoMsg: "این قالب حرفه‌ای در اشتراک ماهانه و سالانه فعال می‌شود."
+      };
+    }
+    if (tier === "YEARLY") {
+      return {
+        label: "اختصاصی سالانه",
+        shortLabel: "ویژه سالانه",
+        cls: "tier-yearly",
+        requiredPlan: "YEARLY",
+        upgradeLabel: "ارتقا به اشتراک سالانه (۵ دلار)",
+        promoMsg: "این قالب تشریفاتی VIP منحصراً در اشتراک سالانه فعال است (همراه با تمام ۸ قالب)."
+      };
+    }
+    return {
+      label: "رایگان",
+      shortLabel: "رایگان",
+      cls: "tier-free",
+      requiredPlan: null,
+      upgradeLabel: "",
+      promoMsg: "این قالب برای تمام حساب‌ها رایگان و فعال است."
+    };
+  }
+
+  function renderTemplateMiniWireframeHtml(t) {
+    const style = t.layout;
+    const hasDouble = style === "OFFICIAL_LEDGER" || style === "ROYAL_GOLD_FRAME" || style === "IMPERIAL_CERTIFICATE";
+    const isCentered = style === "OFFICIAL_LEDGER" || style === "IMPERIAL_CERTIFICATE";
+    const isTwin = style === "EXECUTIVE_SPLIT" || style === "DIPLOMATIC_BORDER" || style === "IMPERIAL_CERTIFICATE";
+    const isDarkTotal = style === "ROYAL_GOLD_FRAME" || style === "DIPLOMATIC_BORDER" || style === "IMPERIAL_CERTIFICATE";
+    const bgTint = style === "OFFICIAL_LEDGER"
+      ? "#fdfbf6"
+      : style === "ROYAL_GOLD_FRAME"
+        ? "#fffefa"
+        : style === "IMPERIAL_CERTIFICATE"
+          ? "#fcfcff"
+          : "#ffffff";
+    const hdrBg = t.darkHeader ? t.primary : `${t.accent}`;
+    return `
+      <div class="tpl-mini-wireframe ${hasDouble ? "is-double" : ""}" style="border-color:${hasDouble ? t.accent : t.primary};background:${bgTint};">
+        <div class="tpl-mini-header ${isCentered ? "is-centered" : ""}" style="background:${hdrBg};">
+          ${isCentered ? `<span style="display:block;width:24px;height:4px;border-radius:999px;background:${t.accent};"></span>` : ""}
+        </div>
+        ${isTwin
+          ? `<div class="tpl-mini-blocks"><span class="tpl-mini-block" style="background:${t.primary}22;"></span><span class="tpl-mini-block" style="background:${t.accent}55;"></span></div>`
+          : `<div class="tpl-mini-block" style="width:100%;height:8px;background:#e2e8f0;"></div>`}
+        <div class="tpl-mini-lines">
+          <span class="tpl-mini-line" style="background:${t.primary}33;"></span>
+          <span class="tpl-mini-line"></span>
+          <span class="tpl-mini-line" style="width:76%;"></span>
+        </div>
+        <div class="tpl-mini-total" style="background:${isDarkTotal ? t.primary : `${t.primary}22`};border:${isDarkTotal ? `1px solid ${t.accent}` : "none"};"></div>
+      </div>
+    `;
+  }
 
   function createEmptyWorkspace({ userId, fullName, storeName, guildName, phoneOrEmail, passwordHash, isAdmin = false, plan = "FREE" }) {
     const nowMs = Date.now();
@@ -799,6 +968,7 @@
     selectedDocId: null,
     templateTargetDocId: null,
     selectedTemplatePreviewId: null,
+    templateTierFilter: "ALL",
     authRegisterMode: false,
     authLoading: false,
     authForm: {
@@ -1070,14 +1240,35 @@
   }
 
   function renderDocumentSheetHtml(doc, template, interactiveSig = false) {
+    const tpl = template || TEMPLATES[0];
     const totals = calcTotals(doc);
     const expiry = addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7);
-    const isLuxury = template.cat === "لوکس";
-    const isFormal = template.cat === "رسمی" || isLuxury;
-    const headerBg = template.darkHeader
-      ? `background: ${template.primary}; color: #fff;`
-      : `background: linear-gradient(90deg, ${template.accent}, #ffffff); color: #0f172a;`;
-    const subColor = template.darkHeader ? "rgba(255,255,255,0.84)" : "#475569";
+    const style = tpl.layout || "CLASSIC_NAVY";
+    const isLuxury = tpl.cat === "لوکس";
+    const isFormal = tpl.cat === "رسمی" || isLuxury;
+    const hasDoubleFrame = style === "OFFICIAL_LEDGER" || style === "ROYAL_GOLD_FRAME" || style === "IMPERIAL_CERTIFICATE";
+    const useTwinPartyCards = style === "EXECUTIVE_SPLIT" || style === "DIPLOMATIC_BORDER" || style === "IMPERIAL_CERTIFICATE";
+    const useCenteredMedallionHeader = style === "OFFICIAL_LEDGER" || style === "IMPERIAL_CERTIFICATE";
+    const useDarkTableHeader = style === "ROYAL_GOLD_FRAME" || style === "DIPLOMATIC_BORDER" || style === "IMPERIAL_CERTIFICATE" || style === "OFFICIAL_LEDGER";
+    const useDarkTotalPlaque = style === "ROYAL_GOLD_FRAME" || style === "DIPLOMATIC_BORDER" || style === "IMPERIAL_CERTIFICATE";
+    const useExecutiveStripe = style === "EXECUTIVE_SPLIT" || style === "DIPLOMATIC_BORDER";
+
+    const themeClass = style === "OFFICIAL_LEDGER"
+      ? "theme-parchment"
+      : style === "ROYAL_GOLD_FRAME"
+        ? "theme-ivory"
+        : style === "IMPERIAL_CERTIFICATE"
+          ? "theme-imperial"
+          : style === "COMMERCE_LEDGER"
+            ? "theme-commerce"
+            : "";
+
+    const headerBg = style === "DIPLOMATIC_BORDER"
+      ? `background: linear-gradient(120deg, ${tpl.primary}, #0a3642, ${tpl.primary}); color: #fff;`
+      : tpl.darkHeader
+        ? `background: ${tpl.primary}; color: #fff;`
+        : `background: linear-gradient(90deg, ${tpl.accent}88, #ffffff); color: #0f172a;`;
+    const subColor = tpl.darkHeader ? "rgba(255,255,255,0.84)" : "#475569";
 
     const itemsRows = (doc.items || []).map((it, idx) => {
       const lineTotal = Math.max(0, Math.round((Number(it.quantity) || 0) * (Number(it.unitPrice) || 0)) - (Number(it.lineDiscount) || 0));
@@ -1121,20 +1312,40 @@
       state.store.mobile ? `همراه: ${state.store.mobile}` : ""
     ].filter(Boolean).join(" | ");
 
-    const badgeBg = template.darkHeader ? template.accent : template.primary;
+    const badgeBg = tpl.darkHeader ? tpl.accent : tpl.primary;
     const badgeTextColor = hexLuminance(badgeBg) > 0.55
-      ? (isLuxury ? "#0F172A" : template.primary)
+      ? (isLuxury || style === "OFFICIAL_LEDGER" ? "#0F172A" : tpl.primary)
       : "#FFFFFF";
 
-    return `
-      <div class="doc-sheet ${isFormal ? "is-formal" : ""}" style="border-color:${isLuxury ? template.accent : template.primary};">
-        ${isFormal ? `<div class="doc-top-bar" style="background:${isLuxury ? template.accent : template.primary};"></div>` : ""}
-        <div class="doc-sheet-header" style="${headerBg}border-bottom-color:${isLuxury ? template.accent : "#cbd5e1"};">
+    const topAccentHtml = (isLuxury || style === "OFFICIAL_LEDGER")
+      ? `<div class="doc-ornamental-bar"><span style="flex:2;background:${tpl.accent};"></span><span style="flex:1;background:${tpl.primary};"></span><span style="flex:2;background:${tpl.accent};"></span></div>`
+      : isFormal
+        ? `<div class="doc-top-bar" style="background:${tpl.primary};"></div>`
+        : "";
+
+    const headerHtml = useCenteredMedallionHeader
+      ? `
+        <div class="doc-sheet-header centered-header" style="${headerBg}border-bottom-color:${tpl.accent};">
+          ${logoHtml}
+          <div style="font-size:1.08rem;font-weight:800;">${esc(state.store.storeName || "نام فروشگاه")}</div>
+          ${state.store.guildName ? `<div style="font-size:0.8rem;font-weight:700;color:${tpl.accent};">صنف: ${esc(state.store.guildName)}</div>` : ""}
+          ${contactParts ? `<div style="font-size:0.76rem;color:${subColor};">${esc(contactParts)}</div>` : ""}
+          <div class="doc-medallion-pill" style="background:${badgeBg};color:${badgeTextColor};">
+            <span>${doc.type === "INVOICE" ? "فاکتور فروش" : "پیش‌فاکتور"}</span>
+            <span>•</span>
+            <span>شماره: ${esc(doc.documentNumber)}</span>
+            <span>•</span>
+            <span>تاریخ: ${formatShamsi(doc.issueDate)}</span>
+          </div>
+        </div>
+      `
+      : `
+        <div class="doc-sheet-header" style="${headerBg}border-bottom-color:${isLuxury ? tpl.accent : "#cbd5e1"};${useExecutiveStripe ? `border-right:6px solid ${tpl.accent};` : ""}">
           <div style="display:flex;align-items:center;gap:12px;">
             ${logoHtml}
             <div>
               <div style="font-size:1.05rem;font-weight:800;">${esc(state.store.storeName || "نام فروشگاه")}</div>
-              ${state.store.guildName ? `<div style="font-size:0.8rem;font-weight:700;color:${template.darkHeader && isLuxury ? template.accent : subColor};">صنف: ${esc(state.store.guildName)}</div>` : ""}
+              ${state.store.guildName ? `<div style="font-size:0.8rem;font-weight:700;color:${tpl.darkHeader && (isLuxury || useExecutiveStripe) ? tpl.accent : subColor};">صنف: ${esc(state.store.guildName)}</div>` : ""}
               ${contactParts ? `<div style="font-size:0.76rem;color:${subColor};">${esc(contactParts)}</div>` : ""}
             </div>
           </div>
@@ -1146,66 +1357,111 @@
             <div style="font-size:0.76rem;color:${subColor};">تاریخ: ${formatShamsi(doc.issueDate)}</div>
           </div>
         </div>
+      `;
 
-        <div class="doc-sheet-body">
-          <div class="doc-party-box">
-            <div class="doc-seller-row">
-              <div class="row-between">
-                <strong style="color:${template.primary};font-size:0.86rem;">فروشنده: ${esc(state.store.storeName || "-")}</strong>
-                ${state.store.economicCode ? `<span style="font-size:0.78rem;color:#475569;">کد اقتصادی: ${esc(state.store.economicCode)}</span>` : ""}
+    const partyHtml = useTwinPartyCards
+      ? `
+        <div class="twin-party-grid">
+          <div class="twin-party-card">
+            <div class="twin-card-head" style="background:${tpl.primary}18;color:${tpl.primary};">مشخصات فروشنده</div>
+            <div class="twin-card-body">
+              <strong>${esc(state.store.storeName || "-")}</strong>
+              ${state.store.economicCode ? `<div style="font-size:0.76rem;color:#475569;">کد اقتصادی: ${esc(state.store.economicCode)}</div>` : ""}
+              ${state.store.address ? `<div style="font-size:0.76rem;color:#475569;">${esc(state.store.address)}</div>` : ""}
+            </div>
+          </div>
+          <div class="twin-party-card" style="border-color:${tpl.accent}aa;">
+            <div class="twin-card-head" style="background:${tpl.accent}44;color:#0f172a;">مشخصات خریدار</div>
+            <div class="twin-card-body">
+              <strong>${esc(doc.customer?.companyName ? `${doc.customer.companyName} (${doc.customer.fullName})` : doc.customer?.fullName || "-")}</strong>
+              <div style="font-size:0.78rem;color:${tpl.primary};font-weight:700;">اعتبار تا: ${formatShamsi(expiry)}</div>
+              ${doc.customer?.phone ? `<div style="font-size:0.76rem;color:#475569;">تماس: ${esc(doc.customer.phone)}</div>` : ""}
+              ${doc.customer?.address ? `<div style="font-size:0.76rem;color:#475569;">${esc(doc.customer.address)}</div>` : ""}
+            </div>
+          </div>
+        </div>
+      `
+      : `
+        <div class="doc-party-box">
+          <div class="doc-seller-row">
+            <div class="row-between">
+              <strong style="color:${tpl.primary};font-size:0.86rem;">فروشنده: ${esc(state.store.storeName || "-")}</strong>
+              ${state.store.economicCode ? `<span style="font-size:0.78rem;color:#475569;">کد اقتصادی: ${esc(state.store.economicCode)}</span>` : ""}
+            </div>
+            ${state.store.address ? `<div style="font-size:0.78rem;color:#475569;margin-top:2px;">نشانی فروشنده: ${esc(state.store.address)}</div>` : ""}
+          </div>
+          <div class="doc-buyer-row">
+            <div class="row-between">
+              <strong style="font-size:0.88rem;">خریدار: ${esc(doc.customer?.companyName ? `${doc.customer.companyName} (${doc.customer.fullName})` : doc.customer?.fullName || "-")}</strong>
+              <span style="font-size:0.8rem;color:${tpl.primary};font-weight:700;">اعتبار تا: ${formatShamsi(expiry)}</span>
+            </div>
+            ${doc.customer?.phone ? `<div style="font-size:0.78rem;color:#475569;margin-top:2px;">شماره تماس: ${esc(doc.customer.phone)}</div>` : ""}
+            ${doc.customer?.address ? `<div style="font-size:0.78rem;color:#475569;">نشانی خریدار: ${esc(doc.customer.address)}</div>` : ""}
+          </div>
+        </div>
+      `;
+
+    const theadBg = useDarkTableHeader ? tpl.primary : `${tpl.primary}18`;
+    const theadFg = useDarkTableHeader
+      ? (isLuxury || style === "OFFICIAL_LEDGER" ? tpl.accent : "#ffffff")
+      : tpl.primary;
+
+    const totalsBoxStyle = useDarkTotalPlaque
+      ? `background:${tpl.primary};color:#ffffff;border-color:${tpl.accent};`
+      : `background:#f8fafc;border-color:${isFormal ? `${tpl.primary}55` : "#cbd5e1"};`;
+    const totalsLabelDivider = useDarkTotalPlaque ? `rgba(255,255,255,0.22)` : "#cbd5e1";
+    const grandTotalColor = useDarkTotalPlaque ? tpl.accent : tpl.primary;
+
+    return `
+      <div class="doc-sheet ${isFormal ? "is-formal" : ""} ${hasDoubleFrame ? "has-double-frame" : ""} ${themeClass}" style="border-color:${hasDoubleFrame || isLuxury ? tpl.accent : tpl.primary};">
+        <div class="doc-inner-frame" style="${hasDoubleFrame ? `border-color:${tpl.primary}55;` : ""}">
+          ${topAccentHtml}
+          ${headerHtml}
+
+          <div class="doc-sheet-body">
+            ${partyHtml}
+
+            <div class="doc-table-wrap" style="border-color:${isFormal ? `${tpl.primary}66` : "#cbd5e1"};">
+              <table class="doc-table">
+                <thead style="background:${theadBg};color:${theadFg};">
+                  <tr>
+                    <th style="text-align:center;width:44px;">ردیف</th>
+                    <th>شرح کالا / خدمت</th>
+                    <th style="text-align:center;">تعداد</th>
+                    <th style="text-align:left;">فی (تومان)</th>
+                    <th style="text-align:left;">تخفیف</th>
+                    <th style="text-align:left;">جمع کل</th>
+                  </tr>
+                </thead>
+                <tbody>${itemsRows || `<tr><td colspan="6" style="text-align:center;color:#94a3b8;">آیتمی ثبت نشده است</td></tr>`}</tbody>
+              </table>
+            </div>
+
+            <div class="doc-totals-box ${useDarkTotalPlaque ? "dark-plaque" : ""}" style="${totalsBoxStyle}">
+              <div class="row-between"><span>جمع اقلام:</span><span>${formatToman(totals.subAfterLine)}</span></div>
+              ${totals.invDisc > 0 ? `<div class="row-between" style="color:${useDarkTotalPlaque ? "#6ee7b7" : "#059669"};"><span>تخفیف کل:</span><span>- ${formatToman(totals.invDisc)}</span></div>` : ""}
+              ${doc.taxPercent > 0 ? `<div class="row-between"><span>مالیات و عوارض (${toFaDigits(doc.taxPercent)}٪):</span><span>${formatToman(totals.taxAmount)}</span></div>` : ""}
+              ${totals.extraFee > 0 ? `<div class="row-between"><span>هزینه جانبی:</span><span>${formatToman(totals.extraFee)}</span></div>` : ""}
+              <hr style="border:none;border-top:1px solid ${totalsLabelDivider};margin:8px 0;" />
+              <div class="row-between" style="font-size:0.98rem;font-weight:800;color:${grandTotalColor};">
+                <span>مبلغ نهایی قابل پرداخت:</span>
+                <span>${formatToman(totals.grandTotal)}</span>
               </div>
-              ${state.store.address ? `<div style="font-size:0.78rem;color:#475569;margin-top:2px;">نشانی فروشنده: ${esc(state.store.address)}</div>` : ""}
             </div>
-            <div class="doc-buyer-row">
-              <div class="row-between">
-                <strong style="font-size:0.88rem;">خریدار: ${esc(doc.customer?.companyName ? `${doc.customer.companyName} (${doc.customer.fullName})` : doc.customer?.fullName || "-")}</strong>
-                <span style="font-size:0.8rem;color:${template.primary};font-weight:700;">اعتبار تا: ${formatShamsi(expiry)}</span>
+
+            ${doc.notes ? `<div class="doc-notes-box" style="border-color:${hasDoubleFrame ? `${tpl.accent}99` : "#e2e8f0"};"><strong style="color:${tpl.primary};">توضیحات:</strong> ${esc(doc.notes)}</div>` : ""}
+
+            <div class="grid-2 doc-signatures-grid">
+              <div class="doc-sig-box" style="border-color:${hasDoubleFrame ? `${tpl.accent}aa` : "#cbd5e1"};">
+                <div style="font-size:0.78rem;font-weight:700;color:#334155;">مهر و امضای فروشنده</div>
+                ${sellerVisualHtml}
+                <div style="font-size:0.76rem;color:#334155;">${esc(state.store.ownerName || state.store.storeName)}</div>
               </div>
-              ${doc.customer?.phone ? `<div style="font-size:0.78rem;color:#475569;margin-top:2px;">شماره تماس: ${esc(doc.customer.phone)}</div>` : ""}
-              ${doc.customer?.address ? `<div style="font-size:0.78rem;color:#475569;">نشانی خریدار: ${esc(doc.customer.address)}</div>` : ""}
-            </div>
-          </div>
-
-          <div class="doc-table-wrap">
-            <table class="doc-table">
-              <thead style="background:${template.primary}18;color:${template.primary};">
-                <tr>
-                  <th style="text-align:center;width:44px;">ردیف</th>
-                  <th>شرح کالا / خدمت</th>
-                  <th style="text-align:center;">تعداد</th>
-                  <th style="text-align:left;">فی (تومان)</th>
-                  <th style="text-align:left;">تخفیف</th>
-                  <th style="text-align:left;">جمع کل</th>
-                </tr>
-              </thead>
-              <tbody>${itemsRows || `<tr><td colspan="6" style="text-align:center;color:#94a3b8;">آیتمی ثبت نشده است</td></tr>`}</tbody>
-            </table>
-          </div>
-
-          <div class="doc-totals-box">
-            <div class="row-between"><span>جمع اقلام:</span><span>${formatToman(totals.subAfterLine)}</span></div>
-            ${totals.invDisc > 0 ? `<div class="row-between" style="color:#059669;"><span>تخفیف کل:</span><span>- ${formatToman(totals.invDisc)}</span></div>` : ""}
-            ${doc.taxPercent > 0 ? `<div class="row-between"><span>مالیات و عوارض (${toFaDigits(doc.taxPercent)}٪):</span><span>${formatToman(totals.taxAmount)}</span></div>` : ""}
-            ${totals.extraFee > 0 ? `<div class="row-between"><span>هزینه جانبی:</span><span>${formatToman(totals.extraFee)}</span></div>` : ""}
-            <hr style="border:none;border-top:1px solid #cbd5e1;margin:8px 0;" />
-            <div class="row-between" style="font-size:0.96rem;font-weight:800;color:${template.primary};">
-              <span>مبلغ نهایی قابل پرداخت:</span>
-              <span>${formatToman(totals.grandTotal)}</span>
-            </div>
-          </div>
-
-          ${doc.notes ? `<div class="doc-notes-box"><strong style="color:${template.primary};">توضیحات:</strong> ${esc(doc.notes)}</div>` : ""}
-
-          <div class="grid-2 doc-signatures-grid">
-            <div class="doc-sig-box">
-              <div style="font-size:0.78rem;font-weight:700;color:#334155;">مهر و امضای فروشنده</div>
-              ${sellerVisualHtml}
-              <div style="font-size:0.76rem;color:#334155;">${esc(state.store.ownerName || state.store.storeName)}</div>
-            </div>
-            <div class="doc-sig-box" ${interactiveSig ? `data-action="open-sig"` : ""} style="border-color:${doc.signatureDataUrl ? template.primary : "#cbd5e1"};${interactiveSig ? "cursor:pointer;" : ""}">
-              <div style="font-size:0.78rem;font-weight:700;color:#334155;">مهر و امضای خریدار</div>
-              ${buyerSigHtml}
-              <div style="font-size:0.76rem;color:#334155;">${doc.signerName ? `${esc(doc.signerName)} (${esc(doc.signedAt)})` : esc(doc.customer?.fullName || "")}</div>
+              <div class="doc-sig-box" ${interactiveSig ? `data-action="open-sig"` : ""} style="border-color:${doc.signatureDataUrl ? tpl.primary : (hasDoubleFrame ? `${tpl.accent}aa` : "#cbd5e1")};${interactiveSig ? "cursor:pointer;" : ""}">
+                <div style="font-size:0.78rem;font-weight:700;color:#334155;">مهر و امضای خریدار</div>
+                ${buyerSigHtml}
+                <div style="font-size:0.76rem;color:#334155;">${doc.signerName ? `${esc(doc.signerName)} (${esc(doc.signedAt)})` : esc(doc.customer?.fullName || "")}</div>
+              </div>
             </div>
           </div>
         </div>
@@ -1699,9 +1955,17 @@
             <div class="field"><label>مالیات (٪)</label><input class="input" id="draft-tax" type="number" step="0.5" value="${esc(d.taxPercent)}" /></div>
             <div class="field"><label>هزینه جانبی (تومان)</label><input class="input money-input" id="draft-fee" type="text" inputmode="numeric" placeholder="0" value="${esc(formatMoneyInput(d.extraFee || ""))}" /></div>
             <div class="field">
-              <label>قالب رسمی سند</label>
+              <div class="row-between">
+                <label>قالب رسمی سند (${toFaDigits(TEMPLATES.filter((t) => isTemplateUnlocked(t)).length)} از ۸ فعال)</label>
+                <button type="button" class="btn btn-outline" style="min-height:28px;padding:2px 8px;font-size:0.74rem;" data-nav="templates">مشاهده همه قالب‌ها</button>
+              </div>
               <select class="select" id="draft-template">
-                ${TEMPLATES.map((t) => `<option value="${t.id}" ${t.id === d.templateId ? "selected" : ""}>${esc(t.nameFa)} (${t.cat})</option>`).join("")}
+                ${TEMPLATES.map((t) => {
+                  const unlocked = isTemplateUnlocked(t);
+                  const meta = templateTierMeta(t.tier);
+                  const lockTag = unlocked ? "" : ` 🔒 (${meta.label})`;
+                  return `<option value="${t.id}" ${t.id === d.templateId ? "selected" : ""}>${esc(t.nameFa)} (${t.badgeTagFa})${lockTag}</option>`;
+                }).join("")}
               </select>
             </div>
           </div>
@@ -1857,44 +2121,108 @@
   function renderTemplates() {
     const targetDoc = state.documents.find((d) => d.id === ui.templateTargetDocId) || state.documents[0] || buildStructuralTemplateSampleDoc();
     const currentTplId = ui.selectedTemplatePreviewId || targetDoc?.templateId || TEMPLATES[0].id;
-    const activeTpl = TEMPLATES.find((t) => t.id === currentTplId) || TEMPLATES[0];
+    const activeTpl = getTemplateById(currentTplId);
+    const activeUnlocked = isTemplateUnlocked(activeTpl);
+    const activeTierMeta = templateTierMeta(activeTpl.tier);
+
+    const unlockedCount = TEMPLATES.filter((t) => isTemplateUnlocked(t)).length;
+    const filter = ui.templateTierFilter || "ALL";
+    const visibleTemplates = filter === "ALL" ? TEMPLATES : TEMPLATES.filter((t) => t.tier === filter);
+    const hasCloudToken = Boolean(localStorage.getItem(AUTH_TOKEN_KEY));
 
     return `
       <div class="stack">
         <div class="page-header no-print">
           <div>
-            <h1 class="page-title">قالب‌های رسمی فاکتور و پیش‌فاکتور</h1>
-            <p class="page-sub">تمامی قالب‌ها رسمی و متناسب با اطلاعات صنفی و امضای شما طراحی شده‌اند</p>
+            <h1 class="page-title">قالب‌های رسمی و تشریفاتی اسناد</h1>
+            <p class="page-sub">طراحی‌های متمایز سازمانی، بازرگانی و VIP با پیش‌نمایش زنده</p>
           </div>
           <button class="btn btn-outline" data-nav="${ui.templateTargetDocId ? "detail" : "dashboard"}">بازگشت</button>
         </div>
 
+        <div class="tpl-showcase-banner no-print">
+          <div class="row-between">
+            <div>
+              <div style="font-size:1.05rem;font-weight:800;">گالری ۸ قالب رسمی و حرفه‌ای QuotePro</div>
+              <div style="font-size:0.84rem;opacity:0.9;margin-top:2px;">
+                اکنون <strong>${toFaDigits(unlockedCount)} از ۸ قالب</strong> برای حساب شما فعال است. پیش‌نمایش زنده همه قالب‌ها را ببینید و اشتراک دلخواه را فعال کنید.
+              </div>
+            </div>
+            ${unlockedCount < TEMPLATES.length ? `
+              <button type="button" class="btn" style="background:#fbbf24;color:#0f172a;font-weight:800;" data-nav="account">ارتقای اشتراک و باز کردن قفل‌ها</button>
+            ` : `<span class="tpl-stat-pill" style="background:rgba(16,185,129,0.28);border-color:#6ee7b7;">تمام ۸ قالب فعال است</span>`}
+          </div>
+          <div class="tpl-showcase-stats">
+            <span class="tpl-stat-pill">رایگان: ۲ قالب پایه</span>
+            <span class="tpl-stat-pill">اشتراک ماهانه (۰.۶۷ دلار): ۵ قالب رسمی و قراردادی</span>
+            <span class="tpl-stat-pill">اشتراک سالانه (۵ دلار): تمام ۸ قالب + ۳ قالب VIP</span>
+          </div>
+        </div>
+
+        <div class="tpl-filter-bar no-print">
+          ${[
+            ["ALL", `همه (${toFaDigits(TEMPLATES.length)})`],
+            ["FREE", `رایگان (${toFaDigits(TEMPLATES.filter((t) => t.tier === "FREE").length)})`],
+            ["MONTHLY", `ماهانه (${toFaDigits(TEMPLATES.filter((t) => t.tier === "MONTHLY").length)})`],
+            ["YEARLY", `ویژه سالانه (${toFaDigits(TEMPLATES.filter((t) => t.tier === "YEARLY").length)})`]
+          ].map(([key, label]) => `
+            <button type="button" class="btn ${filter === key ? "btn-primary" : "btn-outline"}" style="min-height:38px;padding:4px 12px;" data-tpl-filter="${key}">${label}</button>
+          `).join("")}
+        </div>
+
         <div class="grid-2 no-print">
-          ${TEMPLATES.map((t) => {
+          ${visibleTemplates.map((t) => {
             const selected = activeTpl.id === t.id;
+            const unlocked = isTemplateUnlocked(t);
+            const meta = templateTierMeta(t.tier);
             return `
-              <div class="card row-between" style="cursor:pointer;border:${selected ? "2px solid var(--blue)" : "1px solid var(--border)"};" data-preview-tpl="${t.id}">
-                <div style="display:flex;align-items:center;gap:12px;">
-                  <div style="width:40px;height:40px;border-radius:10px;background:${t.primary};border:3px solid ${t.accent};"></div>
-                  <div>
-                    <strong>${esc(t.nameFa)}</strong>
-                    <div class="page-sub">${esc(t.desc)}</div>
-                    <span class="badge badge-draft">${t.cat}</span>
+              <div class="tpl-card ${selected ? "is-selected" : ""}" data-preview-tpl="${t.id}">
+                ${renderTemplateMiniWireframeHtml(t)}
+                <div class="stack" style="gap:6px;flex:1;min-width:0;">
+                  <div class="row-between" style="gap:6px;">
+                    <strong style="font-size:0.94rem;">${esc(t.nameFa)}</strong>
+                    <span class="tpl-tier-pill ${meta.cls}">${meta.label}</span>
+                  </div>
+                  <div class="page-sub" style="line-height:1.5;">${esc(t.desc)}</div>
+                  <div class="row-between" style="margin-top:auto;">
+                    <span class="badge badge-draft">${esc(t.badgeTagFa || t.cat)}</span>
+                    <span class="tpl-lock-pill ${unlocked ? "unlocked" : "locked"}">${unlocked ? "✓ فعال برای شما" : "🔒 پیش‌نمایش قفل‌دار"}</span>
                   </div>
                 </div>
-                <span style="font-size:0.82rem;font-weight:700;color:${selected ? "var(--blue)" : "var(--text-sec)"};">${selected ? "انتخاب‌شده" : "مشاهده"}</span>
               </div>
             `;
           }).join("")}
         </div>
 
-        ${ui.templateTargetDocId ? `
-          <button class="btn btn-primary btn-lg no-print" data-apply-tpl="${activeTpl.id}">اعمال قالب «${esc(activeTpl.nameFa)}» روی سند</button>
+        ${!activeUnlocked ? `
+          <div class="tpl-conversion-banner no-print">
+            <div class="row-between">
+              <div>
+                <strong style="color:#92400e;font-size:0.98rem;">پیش‌نمایش قالب «${esc(activeTpl.nameFa)}»</strong>
+                <div style="font-size:0.84rem;color:#78350F;margin-top:3px;">${esc(activeTierMeta.promoMsg)} پرداخت آنی با USDT (شبکه Tron TRC20) انجام می‌شود.</div>
+              </div>
+              <span class="tpl-tier-pill ${activeTierMeta.cls}">${activeTierMeta.label}</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${hasCloudToken && activeTierMeta.requiredPlan
+                ? `<button type="button" class="btn btn-primary" data-pay-plan="${activeTierMeta.requiredPlan}" ${ui.paymentLoading ? "disabled" : ""}>${ui.paymentLoading ? "در حال انتقال به درگاه پرداخت..." : activeTierMeta.upgradeLabel}</button>`
+                : ""}
+              <button type="button" class="btn btn-outline" data-nav="account">مقایسه اشتراک ماهانه و سالانه</button>
+            </div>
+          </div>
         ` : ""}
 
+        ${ui.templateTargetDocId ? (
+          activeUnlocked
+            ? `<button class="btn btn-primary btn-lg no-print" data-apply-tpl="${activeTpl.id}">اعمال قالب «${esc(activeTpl.nameFa)}» روی سند</button>`
+            : `<button class="btn btn-outline btn-lg no-print" data-nav="account">برای اعمال قالب «${esc(activeTpl.nameFa)}» اشتراک خود را ارتقا دهید</button>`
+        ) : ""}
+
         <div class="row-between no-print" style="margin-top:6px;">
-          <h3>ساختار چاپی قالب «${esc(activeTpl.nameFa)}»</h3>
-          <button class="btn btn-navy" data-action="print-template-doc">خروجی PDF / چاپ این قالب</button>
+          <h3>پیش‌نمایش زنده ساختار چاپی «${esc(activeTpl.nameFa)}»</h3>
+          ${activeUnlocked
+            ? `<button class="btn btn-navy" data-action="print-template-doc">خروجی PDF / چاپ این قالب</button>`
+            : `<button class="btn btn-outline" data-nav="account">🔒 خروجی PDF نیازمند ${esc(activeTierMeta.label)}</button>`}
         </div>
         ${renderDocumentSheetHtml(targetDoc, activeTpl, false)}
       </div>
@@ -1916,8 +2244,8 @@
         desc: "مناسب آشنایی اولیه و استفاده محدود روزانه",
         features: [
           "نهایی‌سازی روزانه حداکثر ۱ سند",
-          "مدیریت مشتریان، کاتالوگ کالا و قالب‌های پایه",
-          "خروجی PDF استاندارد"
+          "دسترسی به ۲ قالب پایه و کلاسیک + پیش‌نمایش همه ۸ قالب",
+          "مدیریت مشتریان، کاتالوگ کالا و خروجی PDF استاندارد"
         ]
       },
       {
@@ -1925,10 +2253,10 @@
         title: "اشتراک ماهانه",
         price: "۰.۶۷ دلار",
         priceShort: "۰.۶۷ دلار",
-        desc: "دسترسی نامحدود و کامل برای ۳۰ روز",
+        desc: "دسترسی نامحدود و ۵ قالب حرفه‌ای برای ۳۰ روز",
         features: [
           "صدور و نهایی‌سازی نامحدود پیش‌فاکتور و فاکتور",
-          "دسترسی کامل به تمام قالب‌های رسمی و لوکس + QR، مهر و امضا",
+          "باز شدن ۳ قالب حرفه‌ای ماهانه (جمعاً ۵ قالب با ۲ قالب پایه) + QR، مهر و امضا",
           "دستیار هوش مصنوعی (AI) برای اقلام و متن پیام",
           "همگام‌سازی ابری بین وب‌سایت و اپلیکیشن اندروید",
           "فعال‌سازی آنی و غیرفعال‌سازی خودکار پس از ۳۰ روز"
@@ -1939,11 +2267,11 @@
         title: "اشتراک سالانه (تخفیف ویژه)",
         price: "۵ دلار",
         priceShort: "۵ دلار",
-        desc: "تمام امکانات حرفه‌ای برای ۳۶۵ روز با ۳۸٪ صرفه‌جویی",
+        desc: "تمام ۸ قالب رسمی و VIP سالانه برای ۳۶۵ روز با ۳۸٪ صرفه‌جویی",
         features: [
-          "تمام امکانات اشتراک ماهانه به‌صورت نامحدود برای ۱ سال کامل",
+          "دسترسی کامل به تمام ۸ قالب رسمی و تشریفاتی VIP (شامل ۳ قالب انحصاری سالانه)",
+          "نهایی‌سازی نامحدود و تمام امکانات اشتراک ماهانه برای ۱ سال کامل",
           "۳۸٪ تخفیف ویژه (۵ دلار به‌جای ۸.۰۴ دلار برای ۱۲ ماه)",
-          "بدون نیاز به تمدید ماهانه و اولویت در امکانات جدید",
           "همگام‌سازی کامل ابری بین وب و اندروید",
           "فعال‌سازی آنی و غیرفعال‌سازی خودکار پس از ۳۶۵ روز"
         ]
@@ -3156,7 +3484,13 @@
       refreshDraftTotalsDom();
     });
     document.getElementById("draft-template")?.addEventListener("change", (e) => {
-      ui.draft.templateId = e.target.value;
+      const nextTpl = getTemplateById(e.target.value);
+      if (!isTemplateUnlocked(nextTpl)) {
+        const meta = templateTierMeta(nextTpl.tier);
+        e.target.value = ui.draft.templateId || "tpl_formal";
+        return showToast(`قالب «${nextTpl.nameFa}» ویژه ${meta.label} است؛ از بخش «قالب‌ها» پیش‌نمایش زنده را ببینید یا اشتراک خود را ارتقا دهید.`);
+      }
+      ui.draft.templateId = nextTpl.id;
     });
     document.getElementById("draft-notes")?.addEventListener("input", (e) => { ui.draft.notes = e.target.value; });
     document.getElementById("draft-logo")?.addEventListener("change", (e) => { ui.draft.includeLogo = e.target.checked; });
@@ -3176,6 +3510,11 @@
         if (!ui.draft.items.length) return showToast("حداقل یک کالا یا خدمت اضافه کنید.");
         const invalidItem = ui.draft.items.find((it) => !String(it.title || "").trim());
         if (invalidItem) return showToast("لطفاً عنوان تمام ردیف‌های کالا یا خدمت را وارد کنید.");
+        const chosenTpl = getTemplateById(ui.draft.templateId);
+        if (!isTemplateUnlocked(chosenTpl)) {
+          const meta = templateTierMeta(chosenTpl.tier);
+          return showToast(`قالب انتخاب‌شده نیازمند ${meta.label} است؛ لطفاً قالب رایگان را انتخاب کنید یا اشتراک را فعال نمایید.`);
+        }
         if (isFinal) {
           if (enforceSubscriptionExpiry(state)) {
             saveState(true);
@@ -3237,6 +3576,11 @@
     });
     document.querySelector("[data-action='print-template-doc']")?.addEventListener("click", () => {
       const targetDoc = state.documents.find((d) => d.id === ui.templateTargetDocId) || state.documents[0] || buildStructuralTemplateSampleDoc();
+      const activeTpl = getTemplateById(ui.selectedTemplatePreviewId || targetDoc?.templateId);
+      if (!isTemplateUnlocked(activeTpl)) {
+        const meta = templateTierMeta(activeTpl.tier);
+        return showToast(`خروجی PDF قالب «${activeTpl.nameFa}» ویژه ${meta.label} است.`);
+      }
       triggerDocumentPdfPrint(targetDoc);
     });
     document.querySelector("[data-action='open-sig']")?.addEventListener("click", () => {
@@ -3281,6 +3625,12 @@
     });
 
     // قالب‌ها
+    document.querySelectorAll("[data-tpl-filter]").forEach((el) => {
+      el.addEventListener("click", () => {
+        ui.templateTierFilter = el.getAttribute("data-tpl-filter") || "ALL";
+        render();
+      });
+    });
     document.querySelectorAll("[data-preview-tpl]").forEach((el) => {
       el.addEventListener("click", () => {
         ui.selectedTemplatePreviewId = el.getAttribute("data-preview-tpl");
@@ -3288,10 +3638,15 @@
       });
     });
     document.querySelector("[data-apply-tpl]")?.addEventListener("click", (e) => {
-      const tplId = e.target.getAttribute("data-apply-tpl");
+      const tplId = e.currentTarget.getAttribute("data-apply-tpl");
+      const chosen = getTemplateById(tplId);
+      if (!isTemplateUnlocked(chosen)) {
+        const meta = templateTierMeta(chosen.tier);
+        return showToast(`قالب «${chosen.nameFa}» نیازمند ${meta.label} است.`);
+      }
       const doc = state.documents.find((d) => d.id === ui.templateTargetDocId);
       if (doc) {
-        doc.templateId = tplId;
+        doc.templateId = chosen.id;
         saveState();
         ui.route = "detail";
         showToast("قالب سند تغییر یافت.");

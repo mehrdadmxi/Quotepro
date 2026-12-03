@@ -17,6 +17,7 @@ import com.example.domain.model.QuoteDocument
 import com.example.domain.model.SignatureStroke
 import com.example.domain.model.StoreProfile
 import com.example.domain.model.SubscriptionState
+import com.example.domain.repository.AuthRepository
 import com.example.domain.repository.CatalogRepository
 import com.example.domain.repository.CustomerRepository
 import com.example.domain.repository.DocumentRepository
@@ -98,6 +99,7 @@ data class CreateQuoteUiState(
     val templates: List<DocumentTemplate>,
     val storeProfile: StoreProfile,
     val subscriptionState: SubscriptionState,
+    val isAdmin: Boolean = false,
     val isGeneratingAi: Boolean = false
 )
 
@@ -115,6 +117,7 @@ class CreateQuoteViewModel(
     private val documentRepository: DocumentRepository = QuoteProContainer.documentRepository,
     private val storeRepository: StoreRepository = QuoteProContainer.storeRepository,
     private val subscriptionRepository: SubscriptionRepository = QuoteProContainer.subscriptionRepository,
+    private val authRepository: AuthRepository = QuoteProContainer.authRepository,
     private val aiQuoteService: XingchiGptQuoteService = QuoteProContainer.xingchiGptQuoteService
 ) : ViewModel() {
 
@@ -142,9 +145,14 @@ class CreateQuoteViewModel(
         combine(
             storeRepository.storeProfile,
             subscriptionRepository.subscriptionState,
+            authRepository.session,
             isGeneratingAi
-        ) { s, sub, loading -> Triple(s, sub, loading) }
-    ) { draft, customers, catalog, templates, (store, sub, loading) ->
+        ) { s, sub, sess, loading -> listOf(s, sub, sess?.isAdmin == true, loading) }
+    ) { draft, customers, catalog, templates, extras ->
+        val store = extras[0] as StoreProfile
+        val sub = extras[1] as SubscriptionState
+        val isAdmin = extras[2] as Boolean
+        val loading = extras[3] as Boolean
         CreateQuoteUiState(
             draft = draft,
             customers = customers,
@@ -152,6 +160,7 @@ class CreateQuoteViewModel(
             templates = templates,
             storeProfile = store,
             subscriptionState = sub,
+            isAdmin = isAdmin,
             isGeneratingAi = loading
         )
     }.stateIn(
@@ -164,6 +173,7 @@ class CreateQuoteViewModel(
             templates = documentRepository.templates.value,
             storeProfile = initialStore,
             subscriptionState = subscriptionRepository.subscriptionState.value,
+            isAdmin = authRepository.session.value?.isAdmin == true,
             isGeneratingAi = false
         )
     )
@@ -327,6 +337,17 @@ class CreateQuoteViewModel(
     }
 
     fun selectTemplate(template: DocumentTemplate) {
+        val state = uiState.value
+        if (!template.tier.isUnlockedFor(state.subscriptionState.activePlan, state.isAdmin)) {
+            viewModelScope.launch {
+                _events.emit(
+                    CreateQuoteEvent.ShowMessage(
+                        "قالب «${template.nameFa}» نیازمند فعال‌سازی ${template.tier.labelFa} از بخش حساب کاربری است."
+                    )
+                )
+            }
+            return
+        }
         draftState.update { it.copy(selectedTemplateId = template.id) }
     }
 
@@ -396,6 +417,15 @@ class CreateQuoteViewModel(
                 }
             }
 
+            val activePlan = subscriptionRepository.subscriptionState.value.activePlan
+            val isAdmin = authRepository.session.value?.isAdmin == true
+            val selectedTpl = documentRepository.templates.value.firstOrNull { it.id == draft.selectedTemplateId }
+            val safeTemplateId = if (selectedTpl != null && selectedTpl.tier.isUnlockedFor(activePlan, isAdmin)) {
+                selectedTpl.id
+            } else {
+                "tpl_formal"
+            }
+
             val newId = "doc_${System.currentTimeMillis()}"
             val doc = QuoteDocument(
                 id = newId,
@@ -410,7 +440,7 @@ class CreateQuoteViewModel(
                 taxPercent = draft.taxPercent,
                 extraFee = draft.extraFee,
                 notes = draft.notes,
-                templateId = draft.selectedTemplateId,
+                templateId = safeTemplateId,
                 includeLogo = draft.includeLogo,
                 includeStamp = draft.includeStamp,
                 signatureStrokes = draft.signatureStrokes,

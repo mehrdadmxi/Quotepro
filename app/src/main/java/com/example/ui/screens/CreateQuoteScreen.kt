@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Save
@@ -82,6 +83,7 @@ fun CreateQuoteScreen(
     viewModel: CreateQuoteViewModel,
     onBackClick: () -> Unit,
     onDocumentCreated: (String) -> Unit,
+    onUpgradeSubscriptionClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -431,11 +433,43 @@ fun CreateQuoteScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     state.templates.forEach { tpl ->
+                        val unlocked = tpl.tier.isUnlockedFor(state.subscriptionState.activePlan, state.isAdmin)
                         FilterChip(
                             selected = draft.selectedTemplateId == tpl.id,
                             onClick = { viewModel.selectTemplate(tpl) },
-                            label = { Text(tpl.nameFa) }
+                            leadingIcon = if (!unlocked) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Lock,
+                                        contentDescription = "نیازمند ${tpl.tier.labelFa}",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null,
+                            label = {
+                                Text(
+                                    if (unlocked) tpl.nameFa
+                                    else "${tpl.nameFa} (${tpl.tier.labelFa})"
+                                )
+                            }
                         )
+                    }
+                }
+                if (state.templates.any { !it.tier.isUnlockedFor(state.subscriptionState.activePlan, state.isAdmin) }) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "برای باز شدن قالب‌های قفل‌دار اشتراک خود را ارتقا دهید.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onUpgradeSubscriptionClick) {
+                            Text("مشاهده اشتراک‌ها")
+                        }
                     }
                 }
 

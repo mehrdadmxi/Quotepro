@@ -379,8 +379,40 @@ button, input, select, textarea {
   border-width: 2px;
 }
 
+.doc-sheet.has-double-frame {
+  padding: 6px;
+  border-width: 2.5px;
+}
+
+.doc-inner-frame {
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.doc-sheet.has-double-frame .doc-inner-frame {
+  border: 1px solid rgba(15, 23, 42, 0.28);
+}
+
+.doc-sheet.theme-parchment {
+  background: #fdfbf6;
+}
+
+.doc-sheet.theme-ivory {
+  background: #fffefa;
+}
+
+.doc-sheet.theme-imperial {
+  background: #fcfcff;
+}
+
 .doc-top-bar {
   height: 4px;
+  width: 100%;
+}
+
+.doc-ornamental-bar {
+  display: flex;
+  height: 5px;
   width: 100%;
 }
 
@@ -392,6 +424,26 @@ button, input, select, textarea {
   gap: 12px;
   flex-wrap: wrap;
   border-bottom: 1.5px solid #cbd5e1;
+}
+
+.doc-sheet-header.centered-header {
+  flex-direction: column;
+  text-align: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.doc-medallion-pill {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 .doc-sheet-body {
@@ -416,6 +468,34 @@ button, input, select, textarea {
 .doc-buyer-row {
   background: #ffffff;
   padding: 10px 12px;
+}
+
+.twin-party-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.twin-party-card {
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.twin-card-head {
+  padding: 7px 12px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.twin-card-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
 }
 
 .doc-table-wrap {
@@ -445,6 +525,18 @@ button, input, select, textarea {
   background: #f8fafc;
 }
 
+.doc-sheet.theme-parchment .doc-table tbody tr:nth-child(even) {
+  background: #faf5ec;
+}
+
+.doc-sheet.theme-ivory .doc-table tbody tr:nth-child(even) {
+  background: #fffbeb;
+}
+
+.doc-sheet.theme-commerce .doc-table tbody tr:nth-child(even) {
+  background: #f0fdf4;
+}
+
 .doc-table th {
   font-weight: 700;
 }
@@ -455,6 +547,11 @@ button, input, select, textarea {
   border-radius: 10px;
   padding: 12px 14px;
   font-size: 0.85rem;
+}
+
+.doc-totals-box.dark-plaque {
+  color: #ffffff;
+  border-width: 1.5px;
 }
 
 .doc-notes-box {
@@ -472,6 +569,187 @@ button, input, select, textarea {
   padding: 10px 12px;
   text-align: center;
   background: #ffffff;
+}
+
+/* گالری قالب‌ها و نمایش سطوح اشتراک */
+.tpl-showcase-banner {
+  background: linear-gradient(135deg, #0f2744 0%, #1e3a8a 60%, #1d4ed8 100%);
+  color: #ffffff;
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tpl-showcase-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tpl-stat-pill {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.tpl-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tpl-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.tpl-card:hover {
+  border-color: #93c5fd;
+  box-shadow: 0 4px 14px rgba(15, 39, 68, 0.06);
+}
+
+.tpl-card.is-selected {
+  border: 2px solid var(--blue);
+  box-shadow: 0 6px 18px rgba(29, 78, 216, 0.1);
+}
+
+.tpl-mini-wireframe {
+  width: 66px;
+  min-width: 66px;
+  height: 88px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+  overflow: hidden;
+}
+
+.tpl-mini-wireframe.is-double {
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.22);
+}
+
+.tpl-mini-header {
+  height: 16px;
+  border-radius: 4px;
+  width: 100%;
+}
+
+.tpl-mini-header.is-centered {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tpl-mini-blocks {
+  display: flex;
+  gap: 3px;
+}
+
+.tpl-mini-block {
+  flex: 1;
+  height: 10px;
+  border-radius: 2px;
+  background: #e2e8f0;
+}
+
+.tpl-mini-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+
+.tpl-mini-line {
+  height: 4px;
+  border-radius: 2px;
+  background: #e2e8f0;
+}
+
+.tpl-mini-total {
+  height: 10px;
+  border-radius: 3px;
+  width: 62%;
+  margin-right: auto;
+}
+
+.tpl-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.tier-free {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.tier-monthly {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.tier-yearly {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.tpl-lock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.tpl-lock-pill.locked {
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+}
+
+.tpl-lock-pill.unlocked {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.tpl-conversion-banner {
+  background: linear-gradient(135deg, #fffbeb 0%, #eff6ff 100%);
+  border: 1.5px solid #f59e0b;
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 620px) {
+  .twin-party-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .doc-seller-visual {
@@ -754,12 +1032,17 @@ button, input, select, textarea {
 
   .doc-sheet-header,
   .doc-party-box,
+  .twin-party-grid,
   .doc-totals-box,
   .doc-notes-box,
   .doc-signatures-grid,
   .doc-table tr {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
+  }
+
+  .twin-party-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 
   .doc-table thead {

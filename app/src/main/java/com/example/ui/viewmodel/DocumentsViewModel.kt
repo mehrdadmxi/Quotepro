@@ -12,6 +12,7 @@ import com.example.domain.model.QuoteDocument
 import com.example.domain.model.SignatureStroke
 import com.example.domain.model.StoreProfile
 import com.example.domain.model.SubscriptionState
+import com.example.domain.repository.AuthRepository
 import com.example.domain.repository.DocumentRepository
 import com.example.domain.repository.OnlineVerificationLinkService
 import com.example.domain.repository.PdfExportService
@@ -48,7 +49,8 @@ data class DocumentsUiState(
     val allDocuments: List<QuoteDocument> = emptyList(),
     val templates: List<DocumentTemplate> = emptyList(),
     val storeProfile: StoreProfile,
-    val subscriptionState: SubscriptionState
+    val subscriptionState: SubscriptionState,
+    val isAdmin: Boolean = false
 )
 
 /**
@@ -58,6 +60,7 @@ class DocumentsViewModel(
     private val documentRepository: DocumentRepository = QuoteProContainer.documentRepository,
     private val storeRepository: StoreRepository = QuoteProContainer.storeRepository,
     private val subscriptionRepository: SubscriptionRepository = QuoteProContainer.subscriptionRepository,
+    private val authRepository: AuthRepository = QuoteProContainer.authRepository,
     private val pdfExportService: PdfExportService = QuoteProContainer.pdfExportService,
     private val onlineVerificationLinkService: OnlineVerificationLinkService = QuoteProContainer.onlineVerificationLinkService,
     private val aiQuoteService: XingchiGptQuoteService = QuoteProContainer.xingchiGptQuoteService
@@ -79,9 +82,11 @@ class DocumentsViewModel(
         documentRepository.documents,
         documentRepository.templates,
         storeRepository.storeProfile,
-        subscriptionRepository.subscriptionState,
+        combine(subscriptionRepository.subscriptionState, authRepository.session) { s, sess ->
+            s to (sess?.isAdmin == true)
+        },
         combine(searchQuery, activeFilter) { q, f -> q to f }
-    ) { docs, templates, store, sub, (query, filter) ->
+    ) { docs, templates, store, (sub, isAdmin), (query, filter) ->
         val trimmed = query.trim()
         val sorted = docs.sortedByDescending { it.createdAtMillis }
         val filtered = sorted.filter { doc ->
@@ -106,14 +111,16 @@ class DocumentsViewModel(
             allDocuments = sorted,
             templates = templates,
             storeProfile = store,
-            subscriptionState = sub
+            subscriptionState = sub,
+            isAdmin = isAdmin
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = DocumentsUiState(
             storeProfile = storeRepository.storeProfile.value,
-            subscriptionState = subscriptionRepository.subscriptionState.value
+            subscriptionState = subscriptionRepository.subscriptionState.value,
+            isAdmin = authRepository.session.value?.isAdmin == true
         )
     )
 
@@ -185,6 +192,14 @@ class DocumentsViewModel(
 
     fun applyTemplateToDocument(documentId: String, template: DocumentTemplate) {
         viewModelScope.launch {
+            val unlocked = template.tier.isUnlockedFor(
+                uiState.value.subscriptionState.activePlan,
+                uiState.value.isAdmin
+            )
+            if (!unlocked) {
+                _events.emit("قالب «${template.nameFa}» نیازمند فعال‌سازی ${template.tier.labelFa} است.")
+                return@launch
+            }
             documentRepository.updateTemplate(documentId, template.id)
             _events.emit("قالب «${template.nameFa}» روی سند اعمال شد.")
         }

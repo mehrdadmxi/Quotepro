@@ -400,4 +400,71 @@ class QuoteProCoreUnitTest {
         // نشان «پیش‌فاکتور» روی زمینه سبز نعنایی روشن باید رنگ تیره خوانا (#065F46) داشته باشد نه سفید
         assertTrue(html.contains("color: #065f46", ignoreCase = true))
     }
+
+    @Test
+    fun documentTemplatesCatalog_definesEightDistinctTieredTemplatesAndEnforcesPlanGating() {
+        val all = DocumentTemplatesCatalog.templates
+        assertEquals(8, all.size)
+        assertEquals(2, all.count { it.tier == com.example.domain.model.TemplateTier.FREE })
+        assertEquals(3, all.count { it.tier == com.example.domain.model.TemplateTier.MONTHLY })
+        assertEquals(3, all.count { it.tier == com.example.domain.model.TemplateTier.YEARLY })
+
+        // هر ۸ قالب ساختار گرافیکی متمایز و برچسب معرفی دارند
+        assertEquals(8, all.map { it.layoutStyle }.distinct().size)
+        assertTrue(all.all { it.badgeTagFa.isNotBlank() })
+
+        // پلن پایه فقط ۲ قالب رایگان را باز می‌کند
+        assertEquals(2, all.count { it.tier.isUnlockedFor(SubscriptionPlan.FREE, isAdmin = false) })
+        // اشتراک ماهانه ۲ قالب رایگان + ۳ قالب ماهانه (مجموعاً ۵ قالب) را باز می‌کند
+        assertEquals(5, all.count { it.tier.isUnlockedFor(SubscriptionPlan.MONTHLY, isAdmin = false) })
+        // اشتراک سالانه تمام ۸ قالب (شامل ۳ قالب ویژه سالانه) را باز می‌کند
+        assertEquals(8, all.count { it.tier.isUnlockedFor(SubscriptionPlan.YEARLY, isAdmin = false) })
+        // حساب مدیر سیستم به تمام ۸ قالب دسترسی دارد
+        assertEquals(8, all.count { it.tier.isUnlockedFor(SubscriptionPlan.FREE, isAdmin = true) })
+    }
+
+    @Test
+    fun pdfExporter_generatesDistinctLayoutsForMonthlyAndYearlyTemplates() {
+        val store = StoreProfile(storeName = "هلدینگ راد", guildName = "تجهیزات مهندسی")
+        val doc = QuoteDocument(
+            id = "doc_layout_test",
+            documentNumber = "QP-1405-2020",
+            type = DocumentType.INVOICE,
+            status = DocumentStatus.FINALIZED,
+            customer = Customer(id = "c2", fullName = "مهندس توکلی", companyName = "صنایع پیشرو", phone = "09120001122"),
+            issueDateShamsi = ShamsiDateUtils.today(),
+            validityDays = 10,
+            items = listOf(
+                DocumentLineItem(id = "i1", title = "تجهیزات کنترلی", unit = "دستگاه", quantity = 1.0, unitPrice = 5_000_000L)
+            )
+        )
+
+        val royalBlue = DocumentTemplatesCatalog.templates.first { it.id == "tpl_royal_blue" }
+        val royalHtml = AndroidDocumentPdfExporter.buildDocumentHtml(doc, store, royalBlue)
+        assertTrue(royalHtml.contains("twin-party-grid"))
+
+        val burgundyLegal = DocumentTemplatesCatalog.templates.first { it.id == "tpl_burgundy_legal" }
+        val burgundyHtml = AndroidDocumentPdfExporter.buildDocumentHtml(doc, store, burgundyLegal)
+        assertTrue(burgundyHtml.contains("centered-header"))
+        assertTrue(burgundyHtml.contains("medallion-pill"))
+        assertTrue(burgundyHtml.contains("#fdfbf6"))
+
+        val luxury = DocumentTemplatesCatalog.templates.first { it.id == "tpl_luxury" }
+        val luxuryHtml = AndroidDocumentPdfExporter.buildDocumentHtml(doc, store, luxury)
+        assertTrue(luxuryHtml.contains("doc-inner-frame"))
+        assertTrue(luxuryHtml.contains("background: #111827; color: #ffffff;", ignoreCase = true))
+        assertTrue(luxuryHtml.contains("#c99a2e", ignoreCase = true))
+
+        val diplomatic = DocumentTemplatesCatalog.templates.first { it.id == "tpl_diplomatic_teal" }
+        val diplomaticHtml = AndroidDocumentPdfExporter.buildDocumentHtml(doc, store, diplomatic)
+        assertTrue(diplomaticHtml.contains("twin-party-grid"))
+        assertTrue(diplomaticHtml.contains("background: #0e4d5c; color: #ffffff;", ignoreCase = true))
+
+        val imperial = DocumentTemplatesCatalog.templates.first { it.id == "tpl_imperial_crimson" }
+        val imperialHtml = AndroidDocumentPdfExporter.buildDocumentHtml(doc, store, imperial)
+        assertTrue(imperialHtml.contains("centered-header"))
+        assertTrue(imperialHtml.contains("twin-party-grid"))
+        assertTrue(imperialHtml.contains("doc-inner-frame"))
+        assertTrue(imperialHtml.contains("background: #1a1b41; color: #ffffff;", ignoreCase = true))
+    }
 }

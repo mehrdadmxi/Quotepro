@@ -274,7 +274,8 @@ fun QuoteProApp() {
                                 navController.navigate(QuoteProRoutes.documentDetail(newDocId)) {
                                     popUpTo(QuoteProRoutes.CREATE_QUOTE) { inclusive = true }
                                 }
-                            }
+                            },
+                            onUpgradeSubscriptionClick = { navigateTopLevel(QuoteProRoutes.ACCOUNT) }
                         )
                     }
 
