@@ -1908,9 +1908,46 @@
     const sub = state.subscription;
     const rem = Math.max(0, sub.dailyFreeLimit - sub.finalizedToday);
     const plans = [
-      { id: "FREE", title: "پلن پایه", price: "۰ تومان", priceShort: "رایگان", desc: "نهایی‌سازی روزانه ۱ سند با دسترسی کامل به قالب‌های رسمی" },
-      { id: "MONTHLY", title: "اشتراک ماهانه", price: "۰.۶۷ دلار", priceShort: "۰.۶۷ دلار", desc: "نهایی‌سازی نامحدود اسناد به مدت ۳۰ روز — پس از پایان به‌طور خودکار غیرفعال می‌شود" },
-      { id: "YEARLY", title: "اشتراک سالانه (تخفیف ویژه)", price: "۵ دلار", priceShort: "۵ دلار", desc: "نهایی‌سازی نامحدود به مدت ۳۶۵ روز — پس از پایان به‌طور خودکار غیرفعال می‌شود" }
+      {
+        id: "FREE",
+        title: "پلن پایه",
+        price: "۰ تومان",
+        priceShort: "رایگان",
+        desc: "مناسب آشنایی اولیه و استفاده محدود روزانه",
+        features: [
+          "نهایی‌سازی روزانه حداکثر ۱ سند",
+          "مدیریت مشتریان، کاتالوگ کالا و قالب‌های پایه",
+          "خروجی PDF استاندارد"
+        ]
+      },
+      {
+        id: "MONTHLY",
+        title: "اشتراک ماهانه",
+        price: "۰.۶۷ دلار",
+        priceShort: "۰.۶۷ دلار",
+        desc: "دسترسی نامحدود و کامل برای ۳۰ روز",
+        features: [
+          "صدور و نهایی‌سازی نامحدود پیش‌فاکتور و فاکتور",
+          "دسترسی کامل به تمام قالب‌های رسمی و لوکس + QR، مهر و امضا",
+          "دستیار هوش مصنوعی (AI) برای اقلام و متن پیام",
+          "همگام‌سازی ابری بین وب‌سایت و اپلیکیشن اندروید",
+          "فعال‌سازی آنی و غیرفعال‌سازی خودکار پس از ۳۰ روز"
+        ]
+      },
+      {
+        id: "YEARLY",
+        title: "اشتراک سالانه (تخفیف ویژه)",
+        price: "۵ دلار",
+        priceShort: "۵ دلار",
+        desc: "تمام امکانات حرفه‌ای برای ۳۶۵ روز با ۳۸٪ صرفه‌جویی",
+        features: [
+          "تمام امکانات اشتراک ماهانه به‌صورت نامحدود برای ۱ سال کامل",
+          "۳۸٪ تخفیف ویژه (۵ دلار به‌جای ۸.۰۴ دلار برای ۱۲ ماه)",
+          "بدون نیاز به تمدید ماهانه و اولویت در امکانات جدید",
+          "همگام‌سازی کامل ابری بین وب و اندروید",
+          "فعال‌سازی آنی و غیرفعال‌سازی خودکار پس از ۳۶۵ روز"
+        ]
+      }
     ];
 
     const hasCloudToken = Boolean(localStorage.getItem(AUTH_TOKEN_KEY));
@@ -1958,8 +1995,8 @@
               <span>مدت ${sub.lastExpiredPlan === "YEARLY" ? "اشتراک سالانه" : "اشتراک ماهانه"} قبلی شما به پایان رسید و به‌صورت خودکار به پلن پایه بازگشت.</span>
             </div>
           ` : ""}
-          <div class="page-sub" style="background:var(--blue-soft, #EFF6FF);color:var(--blue, #1D4ED8);padding:8px 12px;border-radius:8px;">
-            درگاه پرداخت آنلاین <strong>BluPay POS</strong> متصل است: با کلیک روی «انتخاب این طرح و پرداخت» مستقیماً به درگاه پرداخت منتقل می‌شوید و بلافاصله پس از پرداخت، طرح برای مدت ۳۰ روز یا ۱ سال فعال می‌شود.
+          <div class="page-sub" style="background:#EFF6FF;color:#1E40AF;padding:10px 12px;border-radius:10px;border:1px solid #BFDBFE;line-height:1.7;">
+            <strong>نکته مهم پرداخت (درگاه BluPay POS):</strong> با کلیک روی «انتخاب این طرح و پرداخت» مستقیماً به درگاه BluPay منتقل می‌شوید. لطفاً هنگام پرداخت حتماً از <strong>USDT در شبکه Tron (TRC20)</strong> استفاده کنید؛ بلافاصله پس از تایید، اشتراک شما برای مدت ۳۰ روز یا ۱ سال فعال شده و پس از پایان دوره به‌صورت خودکار غیرفعال می‌شود.
           </div>
         </div>
 
@@ -1970,7 +2007,7 @@
               ${ui.pendingPayment.amountUsd ? `<span class="badge badge-final">${esc(ui.pendingPayment.amountUsd)} دلار</span>` : ""}
             </div>
             <div class="page-sub">شناسه سفارش: <code>${esc(ui.pendingPayment.orderId)}</code></div>
-            <div class="page-sub">در صورت تکمیل پرداخت در صفحه BluPay، وضعیت به صورت خودکار بررسی و اشتراک فعال می‌شود:</div>
+            <div class="page-sub">لطفاً پرداخت را با <strong>USDT (شبکه Tron TRC20)</strong> انجام دهید؛ پس از تکمیل پرداخت، وضعیت به‌صورت خودکار بررسی و اشتراک فعال می‌شود:</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               ${ui.pendingPayment.checkoutUrl ? `<a class="btn btn-primary" href="${esc(ui.pendingPayment.checkoutUrl)}">ادامه پرداخت در BluPay</a>` : ""}
               <button type="button" class="btn btn-navy" data-action="check-payment" ${ui.paymentChecking ? "disabled" : ""}>
@@ -1988,7 +2025,10 @@
                 <strong>${p.title}</strong>
                 <span class="badge badge-final">${p.price}</span>
               </div>
-              <div class="page-sub">${p.desc}</div>
+              <div class="page-sub" style="font-weight:600;color:var(--text-main);">${p.desc}</div>
+              <ul style="margin:0;padding:0 18px 0 0;display:flex;flex-direction:column;gap:5px;font-size:0.84rem;color:var(--text-sec);line-height:1.55;">
+                ${p.features.map((feat) => `<li>${esc(feat)}</li>`).join("")}
+              </ul>
               ${sub.plan === p.id
                 ? `<span style="color:var(--green);font-weight:700;">طرح فعال فعلی${sub.plan !== "FREE" && sub.planExpiryShamsi ? ` (تا ${esc(sub.planExpiryShamsi)})` : ""}</span>`
                 : p.id === "FREE"

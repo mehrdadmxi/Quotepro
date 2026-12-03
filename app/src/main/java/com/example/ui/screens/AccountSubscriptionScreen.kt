@@ -356,17 +356,36 @@ fun AccountSubscriptionScreen(
             }
 
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "پلن‌های اشتراک (درگاه BluPay POS)",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        text = "اشتراک ماهانه ۰.۶۷ دلار (۳۰ روز) و اشتراک سالانه ۵ دلار (۳۶۵ روز)؛ پس از پرداخت بلافاصله فعال و پس از اتمام مدت به‌طور خودکار غیرفعال می‌شود.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                        border = BorderStroke(1.dp, RoyalBlue.copy(alpha = 0.4f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "راهنمای مهم پرداخت با تتر (USDT):",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = RoyalBlue
+                            )
+                            Text(
+                                text = "لطفاً هنگام پرداخت در درگاه BluPay، حتماً ارز USDT را روی شبکه Tron (TRC20) انتخاب و ارسال کنید. بلافاصله پس از تایید پرداخت، اشتراک فعال و در پایان دوره به‌صورت خودکار غیرفعال می‌شود.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                 }
             }
 
@@ -522,6 +541,29 @@ private fun SubscriptionPlanCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                plan.featuresFa.forEach { feature ->
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = if (plan == SubscriptionPlan.FREE) MaterialTheme.colorScheme.onSurfaceVariant else RoyalBlue,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(15.dp)
+                        )
+                        Text(
+                            text = feature,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
 
             if (isCurrent) {
                 Row(

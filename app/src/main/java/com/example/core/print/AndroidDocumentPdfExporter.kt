@@ -43,7 +43,7 @@ object AndroidDocumentPdfExporter {
                     return@post
                 }
 
-                val fontUri = getOrLoadVazirmatnDataUri(context)
+                val fontUri = getOrLoadPersianFontDataUri(context)
                 val logoUri = if (document.includeLogo) resolveUriDataUri(context, store.logoUri) else null
                 val stampUri = if (document.includeStamp) resolveUriDataUri(context, store.stampUri) else null
                 val sellerSigUri = resolveUriDataUri(context, store.sellerSignatureUri)
@@ -137,7 +137,7 @@ object AndroidDocumentPdfExporter {
         val fontFaceCss = if (!fontDataUri.isNullOrBlank()) {
             """
             @font-face {
-              font-family: 'Vazirmatn';
+              font-family: 'Estedad';
               src: url('$fontDataUri') format('truetype');
               font-weight: 100 900;
               font-style: normal;
@@ -240,7 +240,7 @@ object AndroidDocumentPdfExporter {
               box-sizing: border-box;
               margin: 0;
               padding: 0;
-              font-family: 'Vazirmatn', Tahoma, sans-serif;
+              font-family: 'IRANSansX', 'IRANSans', 'Estedad', Tahoma, sans-serif;
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
             }
@@ -622,10 +622,10 @@ object AndroidDocumentPdfExporter {
         }
     }
 
-    private fun getOrLoadVazirmatnDataUri(context: Context): String? {
+    private fun getOrLoadPersianFontDataUri(context: Context): String? {
         cachedFontDataUri?.let { return it }
         return runCatching {
-            context.resources.openRawResource(R.font.vazirmatn).use { input ->
+            context.resources.openRawResource(R.font.estedad_regular).use { input ->
                 val bytes = input.readBytes()
                 val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
                 "data:font/ttf;base64,$b64".also { cachedFontDataUri = it }
