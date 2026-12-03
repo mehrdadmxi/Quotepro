@@ -1913,6 +1913,8 @@
       { id: "YEARLY", title: "اشتراک سالانه (تخفیف ویژه)", price: "۵ دلار", priceShort: "۵ دلار", desc: "نهایی‌سازی نامحدود به مدت ۳۶۵ روز — پس از پایان به‌طور خودکار غیرفعال می‌شود" }
     ];
 
+    const hasCloudToken = Boolean(localStorage.getItem(AUTH_TOKEN_KEY));
+
     return `
       <div class="stack">
         <div class="page-header">
@@ -1928,6 +1930,18 @@
             <button class="btn btn-danger" data-action="logout">خروج از حساب</button>
           </div>
         </div>
+
+        ${!hasCloudToken ? `
+          <div class="card stack" style="border:2px solid #F59E0B;background:#FFFBEB;">
+            <strong style="color:#92400E;">اتصال ابری این نشست هنوز فعال نشده است</strong>
+            <div class="page-sub" style="color:#78350F;">
+              این حساب از نسخه قبلی روی مرورگر باقی مانده است. برای اتصال به درگاه پرداخت تتر (BluPay) و همگام‌سازی ابری با اپلیکیشن، یک‌بار خارج شوید و دوباره وارد شوید (یا ثبت‌نام کنید).
+            </div>
+            <div>
+              <button type="button" class="btn btn-primary" data-action="logout">خروج و ورود مجدد برای فعال‌سازی پرداخت</button>
+            </div>
+          </div>
+        ` : ""}
 
         <div class="card stack">
           <div class="row-between">
@@ -1945,7 +1959,7 @@
             </div>
           ` : ""}
           <div class="page-sub" style="background:var(--blue-soft, #EFF6FF);color:var(--blue, #1D4ED8);padding:8px 12px;border-radius:8px;">
-            درگاه پرداخت آنلاین <strong>BluPay POS</strong> متصل است: با کلیک روی «انتخاب این طرح» مستقیماً به درگاه پرداخت منتقل می‌شوید و بلافاصله پس از پرداخت، طرح برای مدت ۳۰ روز یا ۱ سال فعال می‌شود.
+            درگاه پرداخت آنلاین <strong>BluPay POS</strong> متصل است: با کلیک روی «انتخاب این طرح و پرداخت» مستقیماً به درگاه پرداخت منتقل می‌شوید و بلافاصله پس از پرداخت، طرح برای مدت ۳۰ روز یا ۱ سال فعال می‌شود.
           </div>
         </div>
 
@@ -2551,6 +2565,42 @@
         if (res.status === 503 && res.data?.code === "storage_not_configured") {
           cloudFallbackReason = "kv_unbound";
         } else {
+          if (!ui.authRegisterMode && res.status === 404) {
+            const localAccounts = loadAccounts();
+            const localAcc = localAccounts.find((a) => a.identity === identity);
+            const passHash = await hashPassword(pass);
+            if (localAcc && localAcc.passwordHash === passHash) {
+              const migRes = await callAuthApi(
+                "register",
+                {
+                  fullName: localAcc.session?.fullName || "کاربر QuotePro",
+                  storeName: localAcc.store?.storeName || "فروشگاه QuotePro",
+                  guildName: localAcc.store?.guildName || "صنف",
+                  phoneOrEmail: localAcc.phoneOrEmail || phoneOrEmail,
+                  password: pass
+                },
+                null
+              );
+              if (migRes.ok && migRes.data?.workspace && migRes.data?.token) {
+                const migratedWs = {
+                  ...migRes.data.workspace,
+                  store: localAcc.store || migRes.data.workspace.store,
+                  customers: localAcc.customers || [],
+                  catalog: localAcc.catalog || [],
+                  documents: localAcc.documents || []
+                };
+                const syncRes = await callAuthApi("sync_save", { workspace: migratedWs }, migRes.data.token).catch(() => null);
+                localStorage.setItem(AUTH_TOKEN_KEY, migRes.data.token);
+                state = (syncRes?.ok && syncRes?.data?.workspace) ? syncRes.data.workspace : migratedWs;
+                clearAuthFormState();
+                saveState(true);
+                ui.route = "dashboard";
+                ui.draft = null;
+                showToast("حساب قبلی شما با موفقیت به سرور ابری منتقل و همگام شد.");
+                return;
+              }
+            }
+          }
           if (res.status === 410 || res.data?.code === "account_expired") {
             const pruned = loadAccounts().filter((a) => a.identity !== identity);
             saveAccounts(pruned);
