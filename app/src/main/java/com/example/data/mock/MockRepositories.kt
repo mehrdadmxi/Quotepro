@@ -4,6 +4,8 @@ import com.example.core.util.PasswordStrengthValidator
 import com.example.core.util.ShamsiDateUtils
 import com.example.data.local.LocalAccountStorage
 import com.example.data.local.StoredUserWorkspace
+import com.example.data.remote.CloudAccountService
+import com.example.data.remote.CloudCallResult
 import com.example.domain.model.CatalogItem
 import com.example.domain.model.Customer
 import com.example.domain.model.DocumentStatus
@@ -26,21 +28,27 @@ import com.example.domain.repository.PaymentGatewayService
 import com.example.domain.repository.PdfExportService
 import com.example.domain.repository.StoreRepository
 import com.example.domain.repository.SubscriptionRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * هماهنگ‌کننده فضای کاری مجزا برای هر کاربر ثبت‌نام‌شده.
- * در اندروید داده‌ها در SharedPreferences ذخیره می‌شوند و در تست‌های واحد در حافظه کار می‌کنند.
+ * از ذخیره‌سازی محلی در اندروید و همگام‌سازی مشترک ابری با وب‌سایت quotepro.ir پشتیبانی می‌کند.
  */
 class WorkspaceCoordinator(
     private val storage: LocalAccountStorage? = null,
-    private val nowProvider: () -> Long = { System.currentTimeMillis() }
+    private val nowProvider: () -> Long = { System.currentTimeMillis() },
+    private val cloudService: CloudAccountService? = null
 ) {
+    private val cloudScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val workspaces = mutableMapOf<String, StoredUserWorkspace>()
     private var activeUserId: String? = null
 
@@ -61,9 +69,44 @@ class WorkspaceCoordinator(
             val savedUid = storage.getActiveUserId()
             if (savedUid != null && workspaces.containsKey(savedUid)) {
                 touchAndActivateWorkspace(savedUid)
+                if (cloudService != null && !workspaces[savedUid]?.authToken.isNullOrBlank()) {
+                    cloudScope.launch { refreshActiveWorkspaceFromCloud() }
+                }
             }
         }
         refreshAdminAccounts()
+    }
+
+    suspend fun refreshActiveWorkspaceFromCloud() {
+        val service = cloudService ?: return
+        val uid = activeUserId ?: return
+        val existing = workspaces[uid] ?: return
+        val token = existing.authToken?.takeIf { it.isNotBlank() } ?: return
+        when (val res = service.syncGet(token, existing.passwordHash, storage)) {
+            is CloudCallResult.Success -> {
+                val synced = res.value
+                workspaces[synced.userId] = synced
+                if (activeUserId == uid) {
+                    activateWorkspace(synced)
+                }
+                storage?.saveAllWorkspaces(workspaces)
+                refreshAdminAccounts()
+            }
+            is CloudCallResult.ServerError -> {
+                if (res.httpCode == 410 || res.code == "account_expired") {
+                    workspaces.remove(uid)
+                    storage?.deleteWorkspaceAssets(existing, workspaces.values)
+                    if (activeUserId == uid) {
+                        clearActiveSessionInMemory()
+                        storage?.setActiveUserId(null)
+                    }
+                    expiredAccountNoticeFlow.value = res.message
+                    storage?.saveAllWorkspaces(workspaces)
+                    refreshAdminAccounts()
+                }
+            }
+            is CloudCallResult.NetworkFailure -> Unit
+        }
     }
 
     /**
@@ -180,6 +223,25 @@ class WorkspaceCoordinator(
         sessionFlow.value = updated.toUserSession()
         storage?.saveAllWorkspaces(workspaces)
         refreshAdminAccounts()
+
+        val service = cloudService
+        val token = updated.authToken
+        if (service != null && !token.isNullOrBlank()) {
+            cloudScope.launch {
+                val res = service.syncSave(token, updated, storage)
+                if (res is CloudCallResult.Success) {
+                    val serverSub = res.value.subscriptionState
+                    val latest = workspaces[uid]
+                    if (latest != null && latest.subscriptionState != serverSub) {
+                        workspaces[uid] = latest.copy(subscriptionState = serverSub)
+                        if (activeUserId == uid) {
+                            subscriptionFlow.value = serverSub
+                        }
+                        storage?.saveAllWorkspaces(workspaces)
+                    }
+                }
+            }
+        }
     }
 
     fun copyMediaToStorage(uriString: String?, prefix: String): String? {
@@ -187,7 +249,7 @@ class WorkspaceCoordinator(
         return storage?.copyImageUriToInternalStorage(uriString, prefix) ?: uriString
     }
 
-    fun register(
+    suspend fun register(
         fullName: String,
         storeName: String,
         guildName: String,
@@ -216,6 +278,38 @@ class WorkspaceCoordinator(
                 IllegalArgumentException("این شماره تماس متعلق به مدیریت سیستم است و قابل ثبت‌نام مجدد نیست.")
             )
         }
+
+        val localPassHash = hashPassword(password)
+        val service = cloudService
+        if (service != null) {
+            return when (
+                val res = service.register(
+                    fullName = cleanName,
+                    storeName = cleanStore,
+                    guildName = cleanGuild,
+                    phoneOrEmail = cleanContact,
+                    password = password,
+                    localPasswordHash = localPassHash,
+                    storage = storage
+                )
+            ) {
+                is CloudCallResult.Success -> {
+                    val ws = res.value.workspace
+                    workspaces.entries.removeAll { it.value.normalizedKey == ws.normalizedKey && it.key != ws.userId }
+                    workspaces[ws.userId] = ws
+                    expiredAccountNoticeFlow.value = null
+                    activateWorkspace(ws)
+                    storage?.saveAllWorkspaces(workspaces)
+                    refreshAdminAccounts()
+                    Result.success(ws.toUserSession())
+                }
+                is CloudCallResult.ServerError -> Result.failure(IllegalArgumentException(res.message))
+                is CloudCallResult.NetworkFailure -> Result.failure(
+                    IllegalStateException("برای ثبت‌نام همگام با وب‌سایت، اتصال اینترنت را بررسی کنید.")
+                )
+            }
+        }
+
         if (workspaces.values.any { it.normalizedKey == key }) {
             return Result.failure(
                 IllegalArgumentException("این شماره موبایل یا ایمیل قبلاً ثبت‌نام شده است. لطفاً وارد حساب شوید.")
@@ -230,7 +324,7 @@ class WorkspaceCoordinator(
             fullName = cleanName,
             phoneOrEmail = cleanContact,
             normalizedKey = key,
-            passwordHash = hashPassword(password),
+            passwordHash = localPassHash,
             storeProfile = StoreProfile(
                 storeName = cleanStore,
                 guildName = cleanGuild,
@@ -253,8 +347,9 @@ class WorkspaceCoordinator(
         return Result.success(ws.toUserSession())
     }
 
-    fun signIn(phoneOrEmail: String, password: String): Result<UserSession> {
-        val key = normalizeKey(phoneOrEmail)
+    suspend fun signIn(phoneOrEmail: String, password: String): Result<UserSession> {
+        val cleanContact = phoneOrEmail.trim()
+        val key = normalizeKey(cleanContact)
         if (key.isBlank()) {
             return Result.failure(IllegalArgumentException("لطفاً شماره موبایل یا ایمیل را وارد کنید."))
         }
@@ -263,6 +358,63 @@ class WorkspaceCoordinator(
             return Result.failure(passwordCheck.exceptionOrNull()!!)
         }
 
+        val localPassHash = hashPassword(password)
+        val service = cloudService
+        if (service != null) {
+            when (
+                val res = service.login(
+                    phoneOrEmail = cleanContact,
+                    password = password,
+                    localPasswordHash = localPassHash,
+                    storage = storage
+                )
+            ) {
+                is CloudCallResult.Success -> {
+                    val ws = res.value.workspace
+                    workspaces.entries.removeAll { it.value.normalizedKey == ws.normalizedKey && it.key != ws.userId }
+                    workspaces[ws.userId] = ws
+                    expiredAccountNoticeFlow.value = null
+                    activateWorkspace(ws)
+                    storage?.saveAllWorkspaces(workspaces)
+                    refreshAdminAccounts()
+                    if (ws.isAdmin) {
+                        cloudScope.launch { refreshAdminAccountsFromCloud() }
+                    }
+                    return Result.success(ws.toUserSession())
+                }
+                is CloudCallResult.ServerError -> {
+                    if (res.httpCode == 410 || res.code == "account_expired") {
+                        val staleIds = workspaces.values.filter { it.normalizedKey == key }.map { it.userId }
+                        staleIds.forEach { id -> workspaces.remove(id) }
+                        storage?.saveAllWorkspaces(workspaces)
+                        refreshAdminAccounts()
+                        expiredAccountNoticeFlow.value = res.message
+                        return Result.failure(IllegalStateException(res.message))
+                    }
+                    if (res.httpCode != 503) {
+                        return Result.failure(IllegalArgumentException(res.message))
+                    }
+                    // اگر KV هنوز متصل نیست و کاربر قبلاً روی این دستگاه ذخیره شده، ورود محلی مجاز است
+                    val hasLocal = workspaces.values.any { it.normalizedKey == key } || key == ADMIN_PHONE_KEY
+                    if (!hasLocal) {
+                        return Result.failure(IllegalStateException(res.message))
+                    }
+                }
+                is CloudCallResult.NetworkFailure -> {
+                    val hasLocal = workspaces.values.any { it.normalizedKey == key } || key == ADMIN_PHONE_KEY
+                    if (!hasLocal) {
+                        return Result.failure(
+                            IllegalStateException("اتصال به اینترنت برقرار نشد؛ برای ورود با حساب وب‌سایت، اینترنت را بررسی کنید.")
+                        )
+                    }
+                }
+            }
+        }
+
+        return signInLocal(key, password)
+    }
+
+    private fun signInLocal(key: String, password: String): Result<UserSession> {
         val nowMillis = nowProvider()
         if (key == ADMIN_PHONE_KEY) {
             if (hashPassword(password) != ADMIN_PASSWORD_SHA256) {
@@ -331,10 +483,45 @@ class WorkspaceCoordinator(
         return Result.success(workspaces[matched.userId]!!.toUserSession())
     }
 
-    fun adminUpdateUserPlan(targetUserId: String, plan: SubscriptionPlan): Result<Unit> {
+    suspend fun refreshAdminAccountsFromCloud() {
+        val service = cloudService ?: return
+        if (sessionFlow.value?.isAdmin != true) return
+        val token = activeUserId?.let { workspaces[it]?.authToken } ?: return
+        when (val res = service.adminListAccounts(token)) {
+            is CloudCallResult.Success -> {
+                adminAccountsFlow.value = res.value
+            }
+            else -> Unit
+        }
+    }
+
+    suspend fun adminUpdateUserPlan(targetUserId: String, plan: SubscriptionPlan): Result<Unit> {
         if (sessionFlow.value?.isAdmin != true) {
             return Result.failure(SecurityException("دسترسی غیرمجاز: فقط ادمین سیستم مجاز به تغییر اشتراک است."))
         }
+        val service = cloudService
+        val token = activeUserId?.let { workspaces[it]?.authToken }
+        if (service != null && !token.isNullOrBlank()) {
+            when (val res = service.adminUpdatePlan(token, targetUserId, plan)) {
+                is CloudCallResult.Success -> {
+                    updateLocalTargetPlan(targetUserId, plan)
+                    refreshAdminAccountsFromCloud()
+                    return Result.success(Unit)
+                }
+                is CloudCallResult.ServerError -> {
+                    if (res.httpCode != 503) {
+                        return Result.failure(IllegalArgumentException(res.message))
+                    }
+                }
+                is CloudCallResult.NetworkFailure -> {
+                    return Result.failure(IllegalStateException(res.message))
+                }
+            }
+        }
+        return updateLocalTargetPlan(targetUserId, plan)
+    }
+
+    private fun updateLocalTargetPlan(targetUserId: String, plan: SubscriptionPlan): Result<Unit> {
         val target = workspaces[targetUserId]
             ?: return Result.failure(IllegalArgumentException("کاربر مورد نظر یافت نشد."))
         val expiry = when (plan) {
@@ -355,10 +542,33 @@ class WorkspaceCoordinator(
         return Result.success(Unit)
     }
 
-    fun adminResetUserQuota(targetUserId: String): Result<Unit> {
+    suspend fun adminResetUserQuota(targetUserId: String): Result<Unit> {
         if (sessionFlow.value?.isAdmin != true) {
             return Result.failure(SecurityException("دسترسی غیرمجاز: فقط ادمین سیستم مجاز به ریست سهمیه است."))
         }
+        val service = cloudService
+        val token = activeUserId?.let { workspaces[it]?.authToken }
+        if (service != null && !token.isNullOrBlank()) {
+            when (val res = service.adminResetQuota(token, targetUserId)) {
+                is CloudCallResult.Success -> {
+                    resetLocalTargetQuota(targetUserId)
+                    refreshAdminAccountsFromCloud()
+                    return Result.success(Unit)
+                }
+                is CloudCallResult.ServerError -> {
+                    if (res.httpCode != 503) {
+                        return Result.failure(IllegalArgumentException(res.message))
+                    }
+                }
+                is CloudCallResult.NetworkFailure -> {
+                    return Result.failure(IllegalStateException(res.message))
+                }
+            }
+        }
+        return resetLocalTargetQuota(targetUserId)
+    }
+
+    private fun resetLocalTargetQuota(targetUserId: String): Result<Unit> {
         val target = workspaces[targetUserId]
             ?: return Result.failure(IllegalArgumentException("کاربر مورد نظر یافت نشد."))
         val updatedSub = target.subscriptionState.copy(finalizedTodayCount = 0)
@@ -615,6 +825,10 @@ class MockAdminRepository(
     private val coordinator: WorkspaceCoordinator = WorkspaceCoordinator()
 ) : AdminRepository {
     override val accounts: StateFlow<List<AdminAccountSummary>> = coordinator.adminAccountsFlow.asStateFlow()
+
+    override suspend fun refreshAccounts() {
+        coordinator.refreshAdminAccountsFromCloud()
+    }
 
     override suspend fun updateUserSubscription(targetUserId: String, plan: SubscriptionPlan): Result<Unit> =
         coordinator.adminUpdateUserPlan(targetUserId, plan)

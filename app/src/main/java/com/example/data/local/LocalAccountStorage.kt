@@ -41,7 +41,8 @@ data class StoredUserWorkspace(
     val createdAtMillis: Long = System.currentTimeMillis(),
     val createdAtShamsi: String = ShamsiDateUtils.today().toNumericString(),
     val lastLoginAtMillis: Long = createdAtMillis,
-    val lastLoginAtShamsi: String = createdAtShamsi
+    val lastLoginAtShamsi: String = createdAtShamsi,
+    val authToken: String? = null
 ) {
     fun toUserSession(): UserSession = UserSession(
         userId = userId,
@@ -118,6 +119,46 @@ class LocalAccountStorage(context: Context) {
         }.getOrNull()
     }
 
+    fun materializeDataUrlToAssetFile(dataUrl: String?, filePrefix: String): String? {
+        if (dataUrl.isNullOrBlank() || !dataUrl.startsWith("data:image", ignoreCase = true)) return null
+        val commaIdx = dataUrl.indexOf(',')
+        if (commaIdx <= 0) return null
+        val header = dataUrl.substring(0, commaIdx).lowercase()
+        val base64Part = dataUrl.substring(commaIdx + 1)
+        val ext = if (header.contains("png")) "png" else "jpg"
+        return runCatching {
+            val bytes = android.util.Base64.decode(base64Part, android.util.Base64.DEFAULT)
+            if (bytes.isEmpty()) return null
+            val dir = File(appContext.filesDir, "store_assets").apply { mkdirs() }
+            val stableHash = (bytes.contentHashCode() and 0x7FFFFFFF).toString(16)
+            val dest = File(dir, "${filePrefix}_$stableHash.$ext")
+            if (!dest.exists()) {
+                dest.writeBytes(bytes)
+            }
+            Uri.fromFile(dest).toString()
+        }.getOrNull()
+    }
+
+    fun readLocalImageAsDataUrl(uriString: String?, maxBytes: Int = 450_000): String? {
+        if (uriString.isNullOrBlank()) return null
+        if (uriString.startsWith("data:image", ignoreCase = true)) return uriString
+        return runCatching {
+            val bytes = if (uriString.startsWith("file://")) {
+                val path = Uri.parse(uriString).path ?: return null
+                val file = File(path)
+                if (!file.exists() || file.length() > maxBytes) return null
+                file.readBytes()
+            } else {
+                appContext.contentResolver.openInputStream(Uri.parse(uriString))?.use { it.readBytes() }
+                    ?: return null
+            }
+            if (bytes.isEmpty() || bytes.size > maxBytes) return null
+            val mime = if (uriString.endsWith(".png", ignoreCase = true)) "image/png" else "image/jpeg"
+            val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+            "data:$mime;base64,$encoded"
+        }.getOrNull()
+    }
+
     fun deleteWorkspaceAssets(
         removedWorkspace: StoredUserWorkspace,
         remainingWorkspaces: Collection<StoredUserWorkspace>
@@ -166,6 +207,7 @@ class LocalAccountStorage(context: Context) {
             put("createdAtShamsi", ws.createdAtShamsi)
             put("lastLoginAtMillis", ws.lastLoginAtMillis)
             put("lastLoginAtShamsi", ws.lastLoginAtShamsi)
+            put("authToken", ws.authToken ?: JSONObject.NULL)
         }
     }
 
@@ -185,6 +227,7 @@ class LocalAccountStorage(context: Context) {
         val createdAtShamsi = obj.optString("createdAtShamsi", todayStr).ifBlank { todayStr }
         val lastLoginAtMillis = obj.optLong("lastLoginAtMillis", createdAtMillis)
         val lastLoginAtShamsi = obj.optString("lastLoginAtShamsi", createdAtShamsi).ifBlank { createdAtShamsi }
+        val authToken = obj.optString("authToken").takeIf { it.isNotBlank() && it != "null" }
 
         return StoredUserWorkspace(
             userId = obj.getString("userId"),
@@ -203,7 +246,8 @@ class LocalAccountStorage(context: Context) {
             createdAtMillis = createdAtMillis,
             createdAtShamsi = createdAtShamsi,
             lastLoginAtMillis = lastLoginAtMillis,
-            lastLoginAtShamsi = lastLoginAtShamsi
+            lastLoginAtShamsi = lastLoginAtShamsi,
+            authToken = authToken
         )
     }
 

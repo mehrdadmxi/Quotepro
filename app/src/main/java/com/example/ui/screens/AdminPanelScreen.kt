@@ -62,6 +62,12 @@ fun AdminPanelScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    LaunchedEffect(state.isAdminAuthorized) {
+        if (state.isAdminAuthorized) {
+            viewModel.refreshAccounts()
+        }
+    }
+
     LaunchedEffect(Unit) {
         viewModel.events.collect { msg ->
             snackbarHostState.showSnackbar(msg)

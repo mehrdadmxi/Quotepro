@@ -13,6 +13,7 @@ import com.example.data.mock.PendingOnlineVerificationService
 import com.example.data.mock.PendingPaymentGatewayService
 import com.example.data.mock.PendingPdfExportService
 import com.example.data.mock.WorkspaceCoordinator
+import com.example.data.remote.CloudAccountService
 import com.example.data.remote.XingchiGptQuoteService
 import com.example.domain.repository.AdminRepository
 import com.example.domain.repository.AuthRepository
@@ -26,7 +27,7 @@ import com.example.domain.repository.StoreRepository
 import com.example.domain.repository.SubscriptionRepository
 
 /**
- * کانتینر مرکزی وابستگی‌های QuotePro با پشتیبانی ذخیره‌سازی واقعی محلی.
+ * کانتینر مرکزی وابستگی‌های QuotePro با پشتیبانی ذخیره‌سازی محلی و همگام‌سازی ابری با وب‌سایت.
  */
 object QuoteProContainer {
     private var coordinatorInstance: WorkspaceCoordinator? = null
@@ -34,7 +35,10 @@ object QuoteProContainer {
     @Synchronized
     fun init(context: Context) {
         if (coordinatorInstance == null) {
-            coordinatorInstance = WorkspaceCoordinator(LocalAccountStorage(context.applicationContext))
+            coordinatorInstance = WorkspaceCoordinator(
+                storage = LocalAccountStorage(context.applicationContext),
+                cloudService = CloudAccountService()
+            )
         }
     }
 

@@ -36,3 +36,13 @@ npx wrangler pages deploy . --project-name=quotepro
    - مقدار: کلید API سرویس `api.xingchiapi.com`
 3. یک بار پروژه را مجدداً Deploy کنید تا `/functions/api/ai-quote.js` به متغیر محیطی دسترسی داشته باشد.
 
+## فعال‌سازی ورود مشترک بین وب‌سایت و اپلیکیشن اندروید (QUOTEPRO_KV)
+برای اینکه کاربری که در وب‌سایت ثبت‌نام می‌کند بتواند بلافاصله با همان شماره تماس یا ایمیل و رمز عبور در اپلیکیشن اندروید هم وارد شود (و برعکس):
+1. در پنل Cloudflare از منوی **Storage & Databases → KV** یک Namespace جدید بسازید (مثلاً با نام `quotepro-accounts`).
+2. وارد پروژه Pages خود (**quotepro**) شوید و به بخش **Settings → Bindings (یا Functions → KV namespace bindings)** بروید.
+3. یک Binding از نوع **KV namespace** برای **Production** (و Preview) اضافه کنید:
+   - **Variable name:** `QUOTEPRO_KV`
+   - **KV namespace:** `quotepro-accounts`
+4. یک بار پروژه را مجدداً Deploy کنید؛ از این پس تمام حساب‌ها و پروفایل‌ها به‌صورت امن بین وب‌سایت و اپلیکیشن اندروید مشترک و همگام خواهند بود.
+
+

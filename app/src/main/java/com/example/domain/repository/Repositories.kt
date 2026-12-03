@@ -133,6 +133,7 @@ data class AdminAccountSummary(
  */
 interface AdminRepository {
     val accounts: StateFlow<List<AdminAccountSummary>>
+    suspend fun refreshAccounts() {}
     suspend fun updateUserSubscription(targetUserId: String, plan: SubscriptionPlan): Result<Unit>
     suspend fun resetUserDailyQuota(targetUserId: String): Result<Unit>
 }

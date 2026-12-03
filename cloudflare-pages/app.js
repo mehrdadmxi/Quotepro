@@ -8,6 +8,7 @@
 
   const ACCOUNTS_KEY = "quotepro_accounts_v2";
   const ACTIVE_USER_KEY = "quotepro_active_user_v2";
+  const AUTH_TOKEN_KEY = "quotepro_auth_token_v2";
   const ADMIN_IDENTITY = "09145827568";
   const ADMIN_PASSWORD_HASH = "602e5691a815434ab897732898b68507d1ad0d4a042e44b0de78f2b208307c2a";
   const INACTIVITY_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000;
@@ -742,6 +743,7 @@
     templateTargetDocId: null,
     selectedTemplatePreviewId: null,
     authRegisterMode: false,
+    authLoading: false,
     authForm: {
       fullName: "",
       storeName: "",
@@ -751,6 +753,8 @@
       confirmPassword: ""
     },
     expiredNotice: initialExpiredNotice,
+    cloudAccounts: null,
+    cloudAccountsLoading: false,
     docSearch: "",
     docFilter: "ALL",
     custSearch: "",
@@ -763,7 +767,73 @@
     toast: null
   };
 
-  function saveState() {
+  async function callAuthApi(action, payload = {}, explicitToken = undefined) {
+    const token = explicitToken === undefined ? localStorage.getItem(AUTH_TOKEN_KEY) : explicitToken;
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const res = await fetch("/api/auth", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action, ...payload })
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && data?.ok !== false, status: res.status, data };
+  }
+
+  let cloudSaveTimer = null;
+  function queueCloudWorkspaceSave() {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!state || !token) return;
+    clearTimeout(cloudSaveTimer);
+    const snapshot = JSON.parse(JSON.stringify(state));
+    cloudSaveTimer = setTimeout(async () => {
+      try {
+        const res = await callAuthApi("sync_save", { workspace: snapshot }, token);
+        if (res.ok && res.data?.workspace && state && state.userId === res.data.workspace.userId) {
+          state.subscription = res.data.workspace.subscription || state.subscription;
+        }
+      } catch (_) {}
+    }, 350);
+  }
+
+  async function syncActiveWorkspaceFromCloud() {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!state || !token) return;
+    try {
+      const res = await callAuthApi("sync_get", {}, token);
+      if (res.ok && res.data?.workspace) {
+        state = res.data.workspace;
+        saveState(true);
+        render();
+      } else if (res.status === 410 || res.data?.code === "account_expired") {
+        const accounts = loadAccounts().filter((a) => a.identity !== state?.identity);
+        saveAccounts(accounts);
+        localStorage.removeItem(ACTIVE_USER_KEY);
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        state = null;
+        ui.expiredNotice = res.data?.error || "حساب کاربری شما به دلیل عدم ورود به مدت یک سال (۳۶۵ روز) حذف شد.";
+        render();
+      }
+    } catch (_) {}
+  }
+
+  async function refreshAdminCloudAccounts() {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!state?.session?.isAdmin || !token || ui.cloudAccountsLoading) return;
+    ui.cloudAccountsLoading = true;
+    try {
+      const res = await callAuthApi("admin_list", {}, token);
+      if (res.ok && Array.isArray(res.data?.accounts)) {
+        ui.cloudAccounts = res.data.accounts;
+      }
+    } catch (_) {
+    } finally {
+      ui.cloudAccountsLoading = false;
+      if (ui.route === "admin") render();
+    }
+  }
+
+  function saveState(skipCloudSync = false) {
     if (!state) return;
     const nowMs = Date.now();
     const todayStr = formatShamsi(shamsiOffset(0));
@@ -782,6 +852,9 @@
     else accounts.push(state);
     saveAccounts(accounts);
     localStorage.setItem(ACTIVE_USER_KEY, state.userId);
+    if (!skipCloudSync) {
+      queueCloudWorkspaceSave();
+    }
   }
 
   function showToast(msg) {
@@ -1065,13 +1138,15 @@
                 <input class="input" id="auth-confirm-password-input" type="password" name="confirmPassword" value="${esc(af.confirmPassword || "")}" placeholder="رمز عبور را مجدداً وارد کنید" required />
               </div>
             ` : ""}
-            <button type="submit" class="btn btn-primary btn-lg">${isReg ? "ثبت‌نام و ساخت پروفایل اختصاصی" : "ورود به پنل فروش"}</button>
+            <button type="submit" class="btn btn-primary btn-lg" ${ui.authLoading ? "disabled" : ""}>
+              ${ui.authLoading ? "در حال اتصال به سرور..." : (isReg ? "ثبت‌نام و ساخت پروفایل اختصاصی" : "ورود به پنل فروش")}
+            </button>
           </form>
 
           <div class="page-sub" style="line-height:1.55;">
             ${isReg
-              ? "با ثبت‌نام، پروفایل اختصاصی فروشگاه شما (لوگو، مهر، امضا و اسناد) ساخته و ذخیره می‌شود. حساب‌هایی که ۱ سال (۳۶۵ روز) وارد پروژه نشوند به‌صورت خودکار حذف خواهند شد."
-              : "برای حفظ امنیت حساب‌ها، ورود نیز نیازمند رمز عبور قوی است. حساب‌های غیرفعال به مدت ۱ سال (۳۶۵ روز) به‌صورت خودکار حذف می‌شوند."}
+              ? "با ثبت‌نام، پروفایل اختصاصی فروشگاه شما ذخیره می‌شود و با همین شماره تماس یا ایمیل و رمز عبور می‌توانید در اپلیکیشن اندروید QuotePro نیز وارد شوید. حساب‌های بدون ورود به مدت ۱ سال (۳۶۵ روز) به‌صورت خودکار حذف می‌شوند."
+              : "اگر قبلاً در وب‌سایت یا اپلیکیشن اندروید ثبت‌نام کرده‌اید، با همان شماره تماس یا ایمیل و رمز عبور قوی وارد شوید."}
           </div>
 
           <a href="./quotepro.apk" class="btn btn-outline" download="QuotePro.apk">دانلود نسخه اندروید (QuotePro.apk)</a>
@@ -1768,7 +1843,8 @@
       `;
     }
 
-    const { remaining: accounts } = purgeInactiveAccounts(loadAccounts(), Date.now(), state.userId);
+    const { remaining: localAccounts } = purgeInactiveAccounts(loadAccounts(), Date.now(), state.userId);
+    const accounts = Array.isArray(ui.cloudAccounts) ? ui.cloudAccounts : localAccounts;
     const q = normalizeIdentity(ui.adminSearch || "");
     const filtered = accounts.filter((acc) => {
       if (!q) return true;
@@ -2184,6 +2260,7 @@
         const target = el.getAttribute("data-nav");
         if (target === "templates" && ui.route !== "detail") ui.templateTargetDocId = null;
         ui.route = target;
+        if (target === "admin") refreshAdminCloudAccounts();
         render();
       });
     });
@@ -2228,6 +2305,7 @@
 
     document.getElementById("auth-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (ui.authLoading) return;
       const fd = new FormData(e.target);
       const phoneOrEmail = String(fd.get("phoneOrEmail") || "").trim();
       const pass = String(fd.get("password") || "");
@@ -2247,16 +2325,21 @@
       const pwdEval = evaluatePasswordStrength(pass);
       if (!pwdEval.isStrong) return showToast(pwdEval.firstError);
 
-      const nowMs = Date.now();
-      const rawAccounts = loadAccounts();
-      const candidateBeforePurge = rawAccounts.find((a) => a.identity === identity);
-      const wasExpired = Boolean(
-        candidateBeforePurge &&
-        !(candidateBeforePurge.identity === ADMIN_IDENTITY && candidateBeforePurge.session?.isAdmin === true) &&
-        (nowMs - (candidateBeforePurge.lastLoginAtMillis || candidateBeforePurge.createdAtMillis || nowMs) >= INACTIVITY_EXPIRY_MS)
-      );
-      const { remaining: accounts } = purgeInactiveAccounts(rawAccounts, nowMs, null);
-      const passwordHash = await hashPassword(pass);
+      const fullName = String(fd.get("fullName") || "").trim();
+      const storeName = String(fd.get("storeName") || "").trim();
+      const guildName = String(fd.get("guildName") || "").trim();
+
+      if (ui.authRegisterMode) {
+        if (identity === ADMIN_IDENTITY) {
+          return showToast("این شماره متعلق به حساب مدیریت سیستم است و امکان ثبت‌نام آن وجود ندارد.");
+        }
+        if (!fullName || !storeName || !guildName) {
+          return showToast("نام مدیر، نام فروشگاه و نام صنف الزامی است.");
+        }
+        if (pass !== confirmPass) {
+          return showToast("رمز عبور و تکرار آن یکسان نیستند.");
+        }
+      }
 
       const clearAuthFormState = () => {
         ui.expiredNotice = null;
@@ -2270,19 +2353,65 @@
         };
       };
 
+      ui.authLoading = true;
+      render();
+
+      let cloudFallbackReason = null;
+      try {
+        const res = await callAuthApi(
+          ui.authRegisterMode ? "register" : "login",
+          ui.authRegisterMode
+            ? { fullName, storeName, guildName, phoneOrEmail, password: pass }
+            : { phoneOrEmail, password: pass },
+          null
+        );
+
+        ui.authLoading = false;
+        if (res.ok && res.data?.workspace && res.data?.token) {
+          localStorage.setItem(AUTH_TOKEN_KEY, res.data.token);
+          state = res.data.workspace;
+          clearAuthFormState();
+          saveState(true);
+          ui.route = state.session?.isAdmin ? "admin" : "dashboard";
+          ui.draft = null;
+          if (state.session?.isAdmin) refreshAdminCloudAccounts();
+          showToast(
+            ui.authRegisterMode
+              ? "پروفایل اختصاصی فروشگاه شما ساخته شد و با اپلیکیشن اندروید نیز همگام است."
+              : state.session?.isAdmin
+                ? "خوش آمدید، ورود مدیر سیستم با موفقیت انجام شد."
+                : "ورود با موفقیت انجام شد."
+          );
+          return;
+        }
+
+        if (res.status === 503 && res.data?.code === "storage_not_configured") {
+          cloudFallbackReason = "kv_unbound";
+        } else {
+          if (res.status === 410 || res.data?.code === "account_expired") {
+            const pruned = loadAccounts().filter((a) => a.identity !== identity);
+            saveAccounts(pruned);
+          }
+          return showToast(res.data?.error || "خطا در احراز هویت.");
+        }
+      } catch (_) {
+        ui.authLoading = false;
+        cloudFallbackReason = "offline";
+      }
+
+      // پشتیبان محلی (فقط در صورت آفلاین بودن یا متصل نبودن QUOTEPRO_KV)
+      const nowMs = Date.now();
+      const rawAccounts = loadAccounts();
+      const candidateBeforePurge = rawAccounts.find((a) => a.identity === identity);
+      const wasExpired = Boolean(
+        candidateBeforePurge &&
+        !(candidateBeforePurge.identity === ADMIN_IDENTITY && candidateBeforePurge.session?.isAdmin === true) &&
+        (nowMs - (candidateBeforePurge.lastLoginAtMillis || candidateBeforePurge.createdAtMillis || nowMs) >= INACTIVITY_EXPIRY_MS)
+      );
+      const { remaining: accounts } = purgeInactiveAccounts(rawAccounts, nowMs, null);
+      const passwordHash = await hashPassword(pass);
+
       if (ui.authRegisterMode) {
-        if (identity === ADMIN_IDENTITY) {
-          return showToast("این شماره متعلق به حساب مدیریت سیستم است و امکان ثبت‌نام آن وجود ندارد.");
-        }
-        const fullName = String(fd.get("fullName") || "").trim();
-        const storeName = String(fd.get("storeName") || "").trim();
-        const guildName = String(fd.get("guildName") || "").trim();
-        if (!fullName || !storeName || !guildName) {
-          return showToast("نام مدیر، نام فروشگاه و نام صنف الزامی است.");
-        }
-        if (pass !== confirmPass) {
-          return showToast("رمز عبور و تکرار آن یکسان نیستند.");
-        }
         if (accounts.some((a) => a.identity === identity)) {
           return showToast("حسابی با این شماره موبایل یا ایمیل قبلاً ثبت شده است.");
         }
@@ -2298,10 +2427,14 @@
         });
         state = newWorkspace;
         clearAuthFormState();
-        saveState();
+        saveState(true);
         ui.route = "dashboard";
         ui.draft = null;
-        showToast("پروفایل اختصاصی فروشگاه شما با موفقیت ساخته و ذخیره شد.");
+        showToast(
+          cloudFallbackReason === "kv_unbound"
+            ? "پروفایل روی مرورگر ذخیره شد. برای ورود در اپلیکیشن اندروید، QUOTEPRO_KV را در کلودفلر متصل کنید."
+            : "حساب به صورت آفلاین در مرورگر ذخیره شد."
+        );
       } else {
         if (identity === ADMIN_IDENTITY) {
           if (passwordHash !== ADMIN_PASSWORD_HASH) {
@@ -2325,7 +2458,7 @@
           }
           state = adminWorkspace;
           clearAuthFormState();
-          saveState();
+          saveState(true);
           ui.route = "admin";
           ui.draft = null;
           showToast("خوش آمدید، ورود مدیر سیستم با موفقیت انجام شد.");
@@ -2338,7 +2471,11 @@
 
         const existing = accounts.find((a) => a.identity === identity);
         if (!existing) {
-          return showToast("حسابی با این مشخصات یافت نشد. ابتدا ثبت‌نام کنید.");
+          return showToast(
+            cloudFallbackReason === "offline"
+              ? "حسابی به صورت محلی یافت نشد؛ برای ورود از سرور اتصال اینترنت را بررسی کنید."
+              : "حسابی با این مشخصات یافت نشد. ابتدا ثبت‌نام کنید."
+          );
         }
         if (existing.passwordHash !== passwordHash) {
           return showToast("رمز عبور نادرست است.");
@@ -2346,7 +2483,7 @@
         if (existing.session) existing.session.isAdmin = false;
         state = existing;
         clearAuthFormState();
-        saveState();
+        saveState(true);
         ui.route = "dashboard";
         ui.draft = null;
         render();
@@ -2355,7 +2492,9 @@
 
     document.querySelector("[data-action='logout']")?.addEventListener("click", () => {
       localStorage.removeItem(ACTIVE_USER_KEY);
+      localStorage.removeItem(AUTH_TOKEN_KEY);
       state = null;
+      ui.cloudAccounts = null;
       ui.draft = null;
       ui.selectedDocId = null;
       ui.modal = null;
@@ -2990,32 +3129,68 @@
     });
 
     document.querySelectorAll("[data-admin-plan]").forEach((el) => {
-      el.addEventListener("click", () => {
+      el.addEventListener("click", async () => {
         if (!state.session?.isAdmin) return;
         const userId = el.getAttribute("data-user-id");
         const plan = el.getAttribute("data-admin-plan");
+        const token = localStorage.getItem(AUTH_TOKEN_KEY);
+        if (token) {
+          try {
+            const res = await callAuthApi("admin_update_plan", { targetUserId: userId, plan }, token);
+            if (!res.ok && res.data?.error && res.status !== 503) {
+              return showToast(res.data.error);
+            }
+          } catch (_) {}
+        }
         const accounts = loadAccounts();
         const target = accounts.find((a) => a.userId === userId);
-        if (!target) return;
-        target.subscription = target.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
-        target.subscription.plan = plan;
-        saveAccounts(accounts);
+        if (target) {
+          target.subscription = target.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
+          target.subscription.plan = plan;
+          saveAccounts(accounts);
+        }
+        if (Array.isArray(ui.cloudAccounts)) {
+          const cTarget = ui.cloudAccounts.find((a) => a.userId === userId);
+          if (cTarget) {
+            cTarget.subscription = cTarget.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
+            cTarget.subscription.plan = plan;
+          }
+        }
         if (state.userId === userId) state.subscription.plan = plan;
         showToast("طرح اشتراک کاربر با موفقیت به‌روزرسانی شد.");
       });
     });
 
     document.querySelectorAll("[data-admin-reset-quota]").forEach((el) => {
-      el.addEventListener("click", () => {
+      el.addEventListener("click", async () => {
         if (!state.session?.isAdmin) return;
         const userId = el.getAttribute("data-admin-reset-quota");
+        const token = localStorage.getItem(AUTH_TOKEN_KEY);
+        if (token) {
+          try {
+            const res = await callAuthApi("admin_reset_quota", { targetUserId: userId }, token);
+            if (!res.ok && res.data?.error && res.status !== 503) {
+              return showToast(res.data.error);
+            }
+          } catch (_) {}
+        }
+        const todayStr = formatShamsi(shamsiOffset(0));
         const accounts = loadAccounts();
         const target = accounts.find((a) => a.userId === userId);
-        if (!target) return;
-        target.subscription = target.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
-        target.subscription.finalizedToday = 0;
-        target.subscription.lastQuotaDay = formatShamsi(shamsiOffset(0));
-        saveAccounts(accounts);
+        if (target) {
+          target.subscription = target.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
+          target.subscription.finalizedToday = 0;
+          target.subscription.lastQuotaDay = todayStr;
+          saveAccounts(accounts);
+        }
+        if (Array.isArray(ui.cloudAccounts)) {
+          const cTarget = ui.cloudAccounts.find((a) => a.userId === userId);
+          if (cTarget) {
+            cTarget.subscription = cTarget.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
+            cTarget.subscription.finalizedToday = 0;
+            cTarget.subscription.lastQuotaDay = todayStr;
+          }
+        }
         if (state.userId === userId) state.subscription.finalizedToday = 0;
         showToast("سهمیه روزانه کاربر بازنشانی شد.");
       });
@@ -3124,4 +3299,5 @@
   }
 
   render();
+  syncActiveWorkspaceFromCloud();
 })();

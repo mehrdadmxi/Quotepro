@@ -74,6 +74,12 @@ class AdminViewModel(
         )
     )
 
+    fun refreshAccounts() {
+        viewModelScope.launch {
+            adminRepository.refreshAccounts()
+        }
+    }
+
     fun onSearchQueryChange(query: String) {
         searchQuery.value = query
     }
