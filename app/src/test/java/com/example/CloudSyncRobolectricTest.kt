@@ -7,6 +7,7 @@ import com.example.data.mock.MockAdminRepository
 import com.example.data.mock.MockAuthRepository
 import com.example.data.mock.MockStoreRepository
 import com.example.data.mock.WorkspaceCoordinator
+import com.example.data.remote.BluPayPaymentGatewayService
 import com.example.data.remote.CloudAccountService
 import com.example.data.remote.CloudCallResult
 import com.example.domain.model.SubscriptionPlan
@@ -220,6 +221,55 @@ class CloudSyncRobolectricTest {
             exchange.sendResponseHeaders(status, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
         }
+
+        server.createContext("/api/payment") { exchange ->
+            val reqBody = exchange.requestBody.bufferedReader(Charsets.UTF_8).readText()
+            val req = JSONObject(reqBody)
+            val auth = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+            val identity = auth.removePrefix("Bearer tok_").trim()
+            val existing = remoteAccounts[identity]
+            val action = req.optString("action")
+
+            val (status, respObj) = when {
+                existing == null -> 401 to JSONObject().put("ok", false).put("error", "unauthorized")
+                action == "create_checkout" -> {
+                    val plan = req.optString("plan", "MONTHLY")
+                    val amountUsd = if (plan == "YEARLY") "5.00" else "0.67"
+                    val orderId = "qp_ord_test_$plan"
+                    existing.put("_pendingOrderId", orderId)
+                    existing.put("_pendingPlan", plan)
+                    200 to JSONObject()
+                        .put("ok", true)
+                        .put("orderId", orderId)
+                        .put("plan", plan)
+                        .put("amountUsd", amountUsd)
+                        .put(
+                            "checkoutUrl",
+                            "https://blupay.me/pos/d026a061-2936-4e72-95ae-8dd43acc4711?amount=$amountUsd&currency=USD&order_id=$orderId"
+                        )
+                }
+                action == "check_order" -> {
+                    val paid = existing.optBoolean("_orderPaid", false)
+                    val plan = existing.optString("_pendingPlan", "MONTHLY")
+                    if (paid) {
+                        existing.getJSONObject("subscription").put("plan", plan)
+                        existing.getJSONObject("subscription").put("planExpiryShamsi", "1406/09/10")
+                    }
+                    200 to JSONObject()
+                        .put("ok", true)
+                        .put("status", if (paid) "PAID" else "PENDING")
+                        .put("orderId", req.optString("orderId"))
+                        .put("plan", plan)
+                        .put("workspace", JSONObject(existing.toString()).apply { remove("_password") })
+                }
+                else -> 400 to JSONObject().put("ok", false).put("error", "bad action")
+            }
+
+            val bytes = respObj.toString().toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+            exchange.sendResponseHeaders(status, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
         server.start()
     }
 
@@ -358,5 +408,46 @@ class CloudSyncRobolectricTest {
         remoteAccounts["webuser@example.com"]?.put("_expired", true)
         val expiredRes = authRepo.signIn("webuser@example.com", "WebPass@2026")
         assertFalse(expiredRes.isSuccess)
+    }
+
+    @Test
+    fun blupayPaymentGateway_createsCheckoutAndActivatesSubscriptionOnPaidOrder() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val storage = LocalAccountStorage(context)
+        val cloudService = CloudAccountService(baseUrls = listOf("http://127.0.0.1:$port"))
+        val coordinator = WorkspaceCoordinator(storage = storage, cloudService = cloudService)
+        val authRepo = MockAuthRepository(coordinator)
+        val gateway = BluPayPaymentGatewayService(coordinator, cloudService)
+
+        val regRes = authRepo.register(
+            fullName = "مهرداد محمدی",
+            storeName = "فروشگاه نمونه",
+            guildName = "کالای دیجیتال",
+            phoneOrEmail = "09129998877",
+            password = "PayUser@2026"
+        )
+        assertTrue(regRes.isSuccess)
+        assertEquals(SubscriptionPlan.FREE, coordinator.subscriptionFlow.value.activePlan)
+
+        val monthlyCheckout = gateway.createPlanCheckout(SubscriptionPlan.MONTHLY)
+        assertTrue(monthlyCheckout.isSuccess)
+        val session = monthlyCheckout.getOrThrow()
+        assertEquals("0.67", session.amountUsd)
+        assertTrue(session.checkoutUrl.contains("d026a061-2936-4e72-95ae-8dd43acc4711"))
+        assertTrue(session.checkoutUrl.contains("amount=0.67"))
+
+        // پیش از تایید وب‌هوک، اشتراک هنوز FREE است
+        val beforePay = gateway.checkOrderStatus(session.orderId).getOrThrow()
+        assertFalse(beforePay.isPaid)
+        assertEquals(SubscriptionPlan.FREE, coordinator.subscriptionFlow.value.activePlan)
+
+        // پس از تایید پرداخت توسط وب‌هوک روی سرور
+        remoteAccounts["09129998877"]?.put("_orderPaid", true)
+        val afterPay = gateway.checkOrderStatus(session.orderId).getOrThrow()
+        assertTrue(afterPay.isPaid)
+        assertEquals(SubscriptionPlan.MONTHLY, coordinator.subscriptionFlow.value.activePlan)
+
+        val yearlyCheckout = gateway.createPlanCheckout(SubscriptionPlan.YEARLY).getOrThrow()
+        assertEquals("5.00", yearlyCheckout.amountUsd)
     }
 }

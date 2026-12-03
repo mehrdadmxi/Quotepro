@@ -102,12 +102,38 @@ interface OnlineVerificationLinkService {
     suspend fun generateVerificationLink(documentId: String): Result<String>
 }
 
+data class PaymentCheckoutSession(
+    val orderId: String,
+    val plan: SubscriptionPlan,
+    val amountUsd: String,
+    val checkoutUrl: String
+)
+
+data class PaymentOrderStatus(
+    val isPaid: Boolean,
+    val plan: SubscriptionPlan? = null,
+    val message: String = ""
+)
+
 /**
- * قرارداد درگاه پرداخت آنلاین اشتراک (برای توسعه آتی).
+ * قرارداد درگاه پرداخت آنلاین اشتراک (متصل به BluPay POS).
  */
 interface PaymentGatewayService {
     val isAvailableInCurrentVersion: Boolean
     suspend fun initiatePlanCheckout(plan: SubscriptionPlan): Result<String>
+    suspend fun createPlanCheckout(plan: SubscriptionPlan): Result<PaymentCheckoutSession> {
+        return initiatePlanCheckout(plan).map { url ->
+            PaymentCheckoutSession(
+                orderId = "",
+                plan = plan,
+                amountUsd = if (plan == SubscriptionPlan.YEARLY) "5.00" else "0.67",
+                checkoutUrl = url
+            )
+        }
+    }
+    suspend fun checkOrderStatus(orderId: String): Result<PaymentOrderStatus> {
+        return Result.success(PaymentOrderStatus(isPaid = false))
+    }
 }
 
 /**

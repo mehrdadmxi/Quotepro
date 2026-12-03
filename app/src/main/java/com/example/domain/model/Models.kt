@@ -210,15 +210,15 @@ enum class SubscriptionPlan(
     ),
     MONTHLY(
         titleFa = "اشتراک ماهانه",
-        priceFa = "۱۹۹٬۰۰۰ تومان",
-        periodFa = "ماهانه",
+        priceFa = "۰.۶۷ دلار",
+        periodFa = "ماهانه (0.67 USD)",
         dailyLimit = null,
         descriptionFa = "نهایی‌سازی نامحدود اسناد و دسترسی کامل به همه قالب‌های رسمی و لوکس"
     ),
     YEARLY(
         titleFa = "اشتراک سالانه",
-        priceFa = "۱٬۵۵۰٬۰۰۰ تومان",
-        periodFa = "سالانه (۳۵٪ تخفیف)",
+        priceFa = "۵ دلار",
+        periodFa = "سالانه (5.00 USD)",
         dailyLimit = null,
         descriptionFa = "نهایی‌سازی نامحدود اسناد، تمام قالب‌های لوکس و اولویت در امکانات ابری آتی"
     )

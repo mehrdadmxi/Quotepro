@@ -764,6 +764,9 @@
     draft: null,
     modal: null,
     aiLoading: false,
+    pendingPayment: null,
+    paymentLoading: false,
+    paymentChecking: false,
     toast: null
   };
 
@@ -778,6 +781,45 @@
     });
     const data = await res.json().catch(() => ({}));
     return { ok: res.ok && data?.ok !== false, status: res.status, data };
+  }
+
+  async function callPaymentApi(action, payload = {}) {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const res = await fetch("/api/payment", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action, ...payload })
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && data?.ok !== false, status: res.status, data };
+  }
+
+  async function checkPendingBluPayOrder(silent = false) {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!state || !token || ui.paymentChecking) return;
+    const orderId = ui.pendingPayment?.orderId || "";
+    ui.paymentChecking = true;
+    if (!silent) render();
+    try {
+      const res = await callPaymentApi("check_order", { orderId });
+      if (res.ok && res.data?.workspace) {
+        state = res.data.workspace;
+        saveState(true);
+      }
+      if (res.ok && res.data?.status === "PAID") {
+        ui.pendingPayment = null;
+        showToast("پرداخت تایید شد و اشتراک شما با موفقیت فعال گردید.");
+      } else if (!silent) {
+        showToast(res.data?.error || "پرداخت هنوز از سمت درگاه BluPay تایید نهایی نشده است؛ پس از تکمیل پرداخت دوباره بررسی کنید.");
+      }
+    } catch (_) {
+      if (!silent) showToast("خطا در بررسی وضعیت پرداخت با سرور.");
+    } finally {
+      ui.paymentChecking = false;
+      render();
+    }
   }
 
   let cloudSaveTimer = null;
@@ -1768,9 +1810,9 @@
     const sub = state.subscription;
     const rem = Math.max(0, sub.dailyFreeLimit - sub.finalizedToday);
     const plans = [
-      { id: "FREE", title: "پلن پایه", price: "۰ تومان", desc: "نهایی‌سازی روزانه ۱ سند با دسترسی کامل به قالب‌های رسمی" },
-      { id: "MONTHLY", title: "اشتراک ماهانه", price: "۱۹۹٬۰۰۰ تومان", desc: "نهایی‌سازی نامحدود اسناد و خدمات پشتیبان" },
-      { id: "YEARLY", title: "اشتراک سالانه (۳۵٪ تخفیف)", price: "۱٬۵۵۰٬۰۰۰ تومان", desc: "نهایی‌سازی نامحدود یک‌ساله با اولویت پشتیبانی" }
+      { id: "FREE", title: "پلن پایه", price: "۰ تومان", priceShort: "رایگان", desc: "نهایی‌سازی روزانه ۱ سند با دسترسی کامل به قالب‌های رسمی" },
+      { id: "MONTHLY", title: "اشتراک ماهانه", price: "۰.۶۷ دلار", priceShort: "۰.۶۷ دلار", desc: "نهایی‌سازی نامحدود اسناد ۳۰ روزه — پرداخت آنلاین با BluPay" },
+      { id: "YEARLY", title: "اشتراک سالانه (تخفیف ویژه)", price: "۵ دلار", priceShort: "۵ دلار", desc: "نهایی‌سازی نامحدود یک‌ساله با اولویت پشتیبانی — پرداخت آنلاین با BluPay" }
     ];
 
     return `
@@ -1797,12 +1839,30 @@
           <div style="font-size:0.88rem;color:var(--text-sec);">
             ${sub.plan === "FREE"
               ? `تعداد اسناد باقیمانده امروز: ${toFaDigits(rem)} از ۱ سند`
-              : "نهایی‌سازی اسناد در حساب شما نامحدود است."}
+              : `نهایی‌سازی اسناد در حساب شما نامحدود است.${sub.planExpiryShamsi ? ` • اعتبار تا: ${esc(sub.planExpiryShamsi)}` : ""}`}
           </div>
-          <div class="page-sub" style="background:var(--amber-soft);color:var(--amber);padding:8px 12px;border-radius:8px;">
-            فعال‌سازی اشتراک‌های ماهانه و سالانه منوط به پرداخت آنلاین از طریق درگاه بانکی است (درگاه پرداخت به‌زودی متصل می‌شود).
+          <div class="page-sub" style="background:var(--blue-soft, #EFF6FF);color:var(--blue, #1D4ED8);padding:8px 12px;border-radius:8px;">
+            درگاه پرداخت آنلاین <strong>BluPay POS</strong> متصل است: اشتراک ماهانه <strong>۰.۶۷ دلار</strong> و اشتراک سالانه <strong>۵ دلار</strong> (فعال‌سازی خودکار روی وب‌سایت و اپلیکیشن اندروید).
           </div>
         </div>
+
+        ${ui.pendingPayment ? `
+          <div class="card stack" style="border:2px solid var(--blue);">
+            <div class="row-between">
+              <strong>سفارش پرداخت آماده در درگاه BluPay</strong>
+              <span class="badge badge-final">${esc(ui.pendingPayment.amountUsd)} دلار</span>
+            </div>
+            <div class="page-sub">شناسه سفارش: <code>${esc(ui.pendingPayment.orderId)}</code></div>
+            <div class="page-sub">اگر صفحه پرداخت به‌طور خودکار باز نشد روی دکمه زیر بزنید و پس از تکمیل پرداخت، دکمه بررسی را لمس کنید:</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a class="btn btn-primary" href="${esc(ui.pendingPayment.checkoutUrl)}" target="_blank" rel="noopener noreferrer">ورود به صفحه پرداخت BluPay</a>
+              <button type="button" class="btn btn-navy" data-action="check-payment" ${ui.paymentChecking ? "disabled" : ""}>
+                ${ui.paymentChecking ? "در حال بررسی..." : "بررسی و فعال‌سازی اشتراک"}
+              </button>
+              <button type="button" class="btn btn-outline" data-action="dismiss-payment">بستن</button>
+            </div>
+          </div>
+        ` : ""}
 
         <div class="grid-2">
           ${plans.map((p) => `
@@ -1816,7 +1876,7 @@
                 ? `<span style="color:var(--green);font-weight:700;">طرح فعال فعلی</span>`
                 : p.id === "FREE"
                   ? `<span class="page-sub">طرح پایه پیش‌فرض سیستم</span>`
-                  : `<button class="btn btn-primary" data-pay-plan="${p.id}">فعال‌سازی با پرداخت آنلاین (به‌زودی)</button>`}
+                  : `<button class="btn btn-primary" data-pay-plan="${p.id}" ${ui.paymentLoading ? "disabled" : ""}>${ui.paymentLoading ? "در حال اتصال به درگاه..." : `پرداخت آنلاین با BluPay (${p.priceShort})`}</button>`}
             </div>
           `).join("")}
         </div>
@@ -3113,11 +3173,43 @@
       }
     });
 
-    // اشتراک (قفل درگاه پرداخت برای کاربران عادی)
+    // اشتراک و پرداخت آنلاین BluPay
     document.querySelectorAll("[data-pay-plan]").forEach((el) => {
-      el.addEventListener("click", () => {
-        showToast("فعال‌سازی اشتراک ماهانه و سالانه فقط پس از پرداخت آنلاین امکان‌پذیر است (درگاه پرداخت به‌زودی متصل می‌شود).");
+      el.addEventListener("click", async () => {
+        const plan = el.getAttribute("data-pay-plan");
+        const token = localStorage.getItem(AUTH_TOKEN_KEY);
+        if (!token) {
+          return showToast("برای پرداخت و همگام‌سازی اشتراک، اتصال ابری حساب مورد نیاز است؛ لطفاً با اینترنت مجدداً وارد شوید.");
+        }
+        if (ui.paymentLoading) return;
+        ui.paymentLoading = true;
+        render();
+        try {
+          const res = await callPaymentApi("create_checkout", { plan });
+          if (res.ok && res.data?.checkoutUrl) {
+            ui.pendingPayment = res.data;
+            render();
+            window.open(res.data.checkoutUrl, "_blank", "noopener,noreferrer");
+            showToast("لینک پرداخت BluPay آماده شد؛ پس از پرداخت، اشتراک به‌صورت خودکار فعال می‌شود.");
+          } else {
+            showToast(res.data?.error || "خطا در ایجاد سفارش پرداخت BluPay.");
+          }
+        } catch (_) {
+          showToast("خطا در برقراری ارتباط با سرویس پرداخت.");
+        } finally {
+          ui.paymentLoading = false;
+          render();
+        }
       });
+    });
+
+    document.querySelector("[data-action='check-payment']")?.addEventListener("click", () => {
+      checkPendingBluPayOrder(false);
+    });
+
+    document.querySelector("[data-action='dismiss-payment']")?.addEventListener("click", () => {
+      ui.pendingPayment = null;
+      render();
     });
 
     // پنل مدیریت (ادمین)
@@ -3298,6 +3390,23 @@
     setupSignatureCanvas();
   }
 
+  const urlOrder = new URLSearchParams(window.location.search).get("payment_order");
+  if (urlOrder && state) {
+    ui.route = "account";
+    ui.pendingPayment = { orderId: urlOrder, amountUsd: "", checkoutUrl: "" };
+  }
+
+  window.addEventListener("focus", () => {
+    if (ui.pendingPayment && state) {
+      checkPendingBluPayOrder(true);
+    }
+  });
+
   render();
-  syncActiveWorkspaceFromCloud();
+  syncActiveWorkspaceFromCloud().then(() => {
+    if (urlOrder && state) {
+      checkPendingBluPayOrder(false);
+    }
+  });
 })();
+

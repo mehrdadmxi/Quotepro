@@ -38,6 +38,19 @@ data class CloudAuthPayload(
     val workspace: StoredUserWorkspace
 )
 
+data class CloudCheckoutSession(
+    val orderId: String,
+    val plan: SubscriptionPlan,
+    val amountUsd: String,
+    val checkoutUrl: String
+)
+
+data class CloudOrderCheckResult(
+    val isPaid: Boolean,
+    val plan: SubscriptionPlan,
+    val workspace: StoredUserWorkspace?
+)
+
 /**
  * کلاینت همگام‌سازی حساب‌ها، پروفایل فروشگاه و اسناد بین وب‌سایت (quotepro.ir) و اپلیکیشن اندروید.
  */
@@ -182,7 +195,60 @@ class CloudAccountService(
         executeAuthPost(payload, token) { Unit }
     }
 
+    suspend fun createPaymentCheckout(
+        token: String,
+        plan: SubscriptionPlan
+    ): CloudCallResult<CloudCheckoutSession> = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("action", "create_checkout")
+            put("plan", plan.name)
+        }
+        executeEndpointPost("/api/payment", payload, token) { root ->
+            val resolvedPlan = runCatching {
+                SubscriptionPlan.valueOf(root.optString("plan", plan.name))
+            }.getOrDefault(plan)
+            CloudCheckoutSession(
+                orderId = root.optString("orderId"),
+                plan = resolvedPlan,
+                amountUsd = root.optString("amountUsd", if (resolvedPlan == SubscriptionPlan.YEARLY) "5.00" else "0.67"),
+                checkoutUrl = root.optString("checkoutUrl")
+            )
+        }
+    }
+
+    suspend fun checkPaymentOrder(
+        token: String,
+        orderId: String,
+        localPasswordHash: String,
+        storage: LocalAccountStorage?
+    ): CloudCallResult<CloudOrderCheckResult> = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("action", "check_order")
+            if (orderId.isNotBlank()) put("orderId", orderId)
+        }
+        executeEndpointPost("/api/payment", payload, token) { root ->
+            val status = root.optString("status", "PENDING")
+            val resolvedPlan = runCatching {
+                SubscriptionPlan.valueOf(root.optString("plan"))
+            }.getOrDefault(SubscriptionPlan.FREE)
+            val wsObj = root.optJSONObject("workspace")
+            val ws = wsObj?.let { decodeCloudWorkspace(it, localPasswordHash, token, storage) }
+            CloudOrderCheckResult(
+                isPaid = status.equals("PAID", ignoreCase = true),
+                plan = resolvedPlan,
+                workspace = ws
+            )
+        }
+    }
+
     private fun <T> executeAuthPost(
+        bodyObj: JSONObject,
+        bearerToken: String?,
+        parser: (JSONObject) -> T
+    ): CloudCallResult<T> = executeEndpointPost("/api/auth", bodyObj, bearerToken, parser)
+
+    private fun <T> executeEndpointPost(
+        path: String,
         bodyObj: JSONObject,
         bearerToken: String?,
         parser: (JSONObject) -> T
@@ -191,7 +257,7 @@ class CloudAccountService(
         for (base in baseUrls) {
             try {
                 val builder = Request.Builder()
-                    .url("${base.trimEnd('/')}/api/auth")
+                    .url("${base.trimEnd('/')}$path")
                     .addHeader("Content-Type", "application/json")
                     .post(bodyObj.toString().toRequestBody(jsonMediaType))
                 if (!bearerToken.isNullOrBlank()) {

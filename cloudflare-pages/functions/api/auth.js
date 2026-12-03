@@ -14,10 +14,24 @@ const HMAC_SECRET_KEY = "secret:hmac_key";
 
 let d1Initialized = false;
 
+const ALLOWED_ORIGINS = new Set([
+  "https://quotepro.ir",
+  "https://www.quotepro.ir",
+  "https://quotepro.pages.dev"
+]);
+
+function resolveAllowedOrigin(request) {
+  const origin = String(request?.headers?.get("Origin") || "").trim();
+  if (!origin) return "https://quotepro.ir";
+  if (ALLOWED_ORIGINS.has(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+    return origin;
+  }
+  return "https://quotepro.ir";
+}
+
 function corsHeaders(request) {
-  const origin = request?.headers?.get("Origin") || "*";
   return {
-    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Origin": resolveAllowedOrigin(request),
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Vary": "Origin"
@@ -80,6 +94,11 @@ function tehranTodayShamsiStr(nowMs = Date.now()) {
   const mm = String(jm + 1).padStart(2, "0");
   const dd = String(jDayNo + 1).padStart(2, "0");
   return toFaDigits(`${jy}/${mm}/${dd}`);
+}
+
+function shamsiAddDaysStr(days, nowMs = Date.now()) {
+  const targetMs = nowMs + Number(days || 0) * 24 * 60 * 60 * 1000;
+  return tehranTodayShamsiStr(targetMs);
 }
 
 function validateStrongPassword(password) {
@@ -718,6 +737,12 @@ export async function onRequestPost(context) {
         if (!target) return jsonResponse(request, { ok: false, error: "کاربر مورد نظر یافت نشد." }, 404);
         target.subscription = target.subscription || { plan: "FREE", dailyFreeLimit: 1, finalizedToday: 0 };
         target.subscription.plan = plan;
+        target.subscription.planExpiryShamsi =
+          plan === "FREE"
+            ? "نامحدود (رایگان)"
+            : plan === "MONTHLY"
+              ? shamsiAddDaysStr(30, nowMs)
+              : shamsiAddDaysStr(365, nowMs);
         await storage.putJson(accountKey(entry.identity), target);
         return jsonResponse(request, { ok: true });
       }
@@ -748,3 +773,24 @@ export async function onRequestPost(context) {
     return jsonResponse(request, { ok: false, error: "خطا در پردازش درخواست سرور." }, 500);
   }
 }
+
+export {
+  jsonResponse,
+  corsHeaders,
+  normalizeIdentity,
+  toEnDigits,
+  toFaDigits,
+  tehranTodayShamsiStr,
+  shamsiAddDaysStr,
+  bytesToHex,
+  timingSafeEqualStr,
+  getStorage,
+  getHmacSecret,
+  verifyToken,
+  accountKey,
+  toClientWorkspace,
+  upsertIndexEntry,
+  refreshQuotaIfNewDay,
+  loadIndex
+};
+

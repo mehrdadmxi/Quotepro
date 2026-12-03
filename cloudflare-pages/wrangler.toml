@@ -2,6 +2,10 @@ name = "quotepro"
 pages_build_output_dir = "."
 compatibility_date = "2026-11-29"
 
+[vars]
+BLUPAY_SHOP_ID = "d026a061-2936-4e72-95ae-8dd43acc4711"
+
 [[kv_namespaces]]
 binding = "QUOTEPRO_KV"
 id = "0be2455fa8a44fa9a0e38523c45e9f98"
+

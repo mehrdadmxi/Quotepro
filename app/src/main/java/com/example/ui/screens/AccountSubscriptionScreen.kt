@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +24,10 @@ import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -35,19 +39,26 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.util.ShamsiDateUtils
 import com.example.domain.model.SubscriptionPlan
+import com.example.domain.repository.PaymentCheckoutSession
 import com.example.ui.components.QuoteProTopBar
 import com.example.ui.theme.EmeraldSoft
 import com.example.ui.theme.EmeraldSuccess
@@ -67,10 +78,37 @@ fun AccountSubscriptionScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { msg ->
             snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.openUrlEvents.collect { url ->
+            if (url.startsWith("https://")) {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    context.startActivity(intent)
+                }.onFailure {
+                    snackbarHostState.showSnackbar("امکان باز کردن مرورگر وجود ندارد؛ از دکمه صفحه پرداخت استفاده کنید.")
+                }
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.checkPendingPayment(silent = true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -285,8 +323,11 @@ fun AccountSubscriptionScreen(
                                     .clip(RoundedCornerShape(50))
                             )
                         } else {
+                            val expiryText = sub.planExpiryShamsi.takeIf { it.isNotBlank() }
+                                ?.let { " • اعتبار تا: ${ShamsiDateUtils.toPersianDigits(it)}" }
+                                .orEmpty()
                             Text(
-                                text = "نهایی‌سازی اسناد در اشتراک شما نامحدود است.",
+                                text = "نهایی‌سازی اسناد در اشتراک شما نامحدود است$expiryText",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -295,15 +336,27 @@ fun AccountSubscriptionScreen(
                 }
             }
 
+            state.pendingCheckout?.let { pending ->
+                item(key = "pending_blupay_checkout") {
+                    PendingBluPayCheckoutCard(
+                        checkout = pending,
+                        isChecking = state.isCheckingPayment,
+                        onReopenUrl = viewModel::reopenPendingCheckout,
+                        onCheckPayment = { viewModel.checkPendingPayment(silent = false) },
+                        onDismiss = viewModel::dismissPendingCheckout
+                    )
+                }
+            }
+
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "پلن‌های اشتراک",
+                        text = "پلن‌های اشتراک (درگاه BluPay POS)",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "اشتراک‌های ماهانه و سالانه صرفاً پس از پرداخت آنلاین فعال می‌شوند.",
+                        text = "اشتراک ماهانه ۰.۶۷ دلار و اشتراک سالانه ۵ دلار؛ بلافاصله پس از پرداخت فعال می‌شود.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -317,6 +370,7 @@ fun AccountSubscriptionScreen(
                         plan = plan,
                         isCurrent = isCurrent,
                         isPaymentConnected = state.isPaymentGatewayConnected,
+                        isInitiatingPayment = state.isInitiatingPayment,
                         onRequestCheckout = { viewModel.requestOnlineCheckout(plan) }
                     )
                 }
@@ -328,10 +382,93 @@ fun AccountSubscriptionScreen(
 }
 
 @Composable
+private fun PendingBluPayCheckoutCard(
+    checkout: PaymentCheckoutSession,
+    isChecking: Boolean,
+    onReopenUrl: () -> Unit,
+    onCheckPayment: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
+        border = BorderStroke(1.5.dp, RoyalBlue)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "سفارش پرداخت آماده در BluPay",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${ShamsiDateUtils.toPersianDigits(checkout.amountUsd)} دلار",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = RoyalBlue,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (checkout.orderId.isNotBlank()) {
+                Text(
+                    text = "کد سفارش: ${checkout.orderId}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = "پس از تکمیل پرداخت در صفحه BluPay، به برنامه برگردید یا دکمه بررسی را بزنید.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onCheckPayment,
+                    enabled = !isChecking,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("blupay_check_status_button"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isChecking) "در حال بررسی..." else "بررسی و فعال‌سازی")
+                }
+                OutlinedButton(
+                    onClick = onReopenUrl,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("blupay_reopen_button"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Outlined.OpenInBrowser, contentDescription = "باز کردن صفحه پرداخت")
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("بستن")
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SubscriptionPlanCard(
     plan: SubscriptionPlan,
     isCurrent: Boolean,
     isPaymentConnected: Boolean,
+    isInitiatingPayment: Boolean,
     onRequestCheckout: () -> Unit
 ) {
     Surface(
@@ -397,11 +534,14 @@ private fun SubscriptionPlanCard(
                     )
                 }
             } else if (plan != SubscriptionPlan.FREE) {
-                OutlinedButton(
+                Button(
                     onClick = onRequestCheckout,
+                    enabled = !isInitiatingPayment,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("subscription_pay_button_${plan.name}")
+                        .height(48.dp)
+                        .testTag("subscription_pay_button_${plan.name}"),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
                         imageVector = if (isPaymentConnected) Icons.Outlined.CreditCard else Icons.Outlined.Lock,
@@ -409,7 +549,8 @@ private fun SubscriptionPlanCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        if (isPaymentConnected) "پرداخت و فعال‌سازی اشتراک"
+                        if (isInitiatingPayment) "در حال اتصال به BluPay..."
+                        else if (isPaymentConnected) "پرداخت آنلاین با BluPay (${plan.priceFa})"
                         else "فعال‌سازی با پرداخت آنلاین (به‌زودی)"
                     )
                 }

@@ -109,6 +109,21 @@ class WorkspaceCoordinator(
         }
     }
 
+    fun activeAuthToken(): String? = activeUserId?.let { workspaces[it]?.authToken }
+
+    fun activePasswordHash(): String = activeUserId?.let { workspaces[it]?.passwordHash }.orEmpty()
+
+    fun localStorage(): LocalAccountStorage? = storage
+
+    fun applySyncedWorkspace(ws: StoredUserWorkspace) {
+        workspaces[ws.userId] = ws
+        if (activeUserId == ws.userId || activeUserId == null) {
+            activateWorkspace(ws)
+        }
+        storage?.saveAllWorkspaces(workspaces)
+        refreshAdminAccounts()
+    }
+
     /**
      * حذف خودکار حساب‌های غیرفعال که بیش از ۱ سال (۳۶۵ روز) وارد پروژه نشده‌اند.
      */
