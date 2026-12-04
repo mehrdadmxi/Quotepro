@@ -12,9 +12,11 @@
 1. پروژه را در مخزن GitHub خود Push کنید.
 2. در Cloudflare Pages گزینه **Connect to Git** را انتخاب کنید.
 3. تنظیمات ساخت (Build settings) را دقیقاً به این صورت وارد کنید:
+   - **Production branch:** `main`
+   - **Root directory (یا Path):** `cloudflare-pages`
    - **Framework preset:** `None`
    - **Build command:** (خالی بگذارید)
-   - **Build output directory:** `cloudflare-pages`
+   - **Build output directory:** (خالی بگذارید یا `.` وارد کنید تا پوشه `functions/` هم همراه سایت دیپلوی شود)
 4. روی **Save and Deploy** بزنید.
 
 ## روش ۳: استقرار با Wrangler CLI
