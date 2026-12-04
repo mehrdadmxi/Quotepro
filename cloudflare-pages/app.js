@@ -994,6 +994,7 @@
     pendingPayment: null,
     paymentLoading: false,
     paymentChecking: false,
+    postAuthAction: null,
     toast: null
   };
 
@@ -1543,7 +1544,39 @@
           </div>
 
           <a href="./quotepro.apk" class="btn btn-outline" download="QuotePro.apk">دانلود نسخه اندروید (QuotePro.apk)</a>
+          <a href="/blog/" class="btn btn-outline">وبلاگ و راهنمای ساخت پیش‌فاکتور</a>
         </div>
+
+        <section class="auth-features-card stack" aria-label="امکانات QuotePro">
+          <div>
+            <h2 style="font-size:1rem;font-weight:800;color:var(--navy);">ابزار آنلاین محاسبه و صدور فاکتور و پیش‌فاکتور</h2>
+            <p class="page-sub" style="margin-top:4px;">QuotePro یک نرم‌افزار صدور فاکتور برای کسب‌وکارهای کوچک است که امکان ساخت پیش‌فاکتور رایگان بدون نصب نرم‌افزار را روی موبایل و دسکتاپ فراهم می‌کند.</p>
+          </div>
+          <div class="auth-feature-grid">
+            <div class="auth-feature-item">
+              <strong>ساخت فاکتور با لوگوی شرکت و مهر</strong>
+              طراحی فاکتور با مهر و امضا، درج لوگوی فروشگاه و انتخاب قالب‌های رسمی متنوع.
+            </div>
+            <div class="auth-feature-item">
+              <strong>محاسبه خودکار مبلغ فاکتور</strong>
+              ثبت کالا یا ساخت پیش‌فاکتور برای فروش خدمات با محاسبه خودکار تخفیف، مالیات و جمع کل.
+            </div>
+            <div class="auth-feature-item">
+              <strong>ساخت فاکتور PDF فارسی</strong>
+              دریافت فوری خروجی PDF فارسی با تقویم شمسی و اشتراک‌گذاری سریع برای مشتری.
+            </div>
+            <div class="auth-feature-item">
+              <strong>آموزش و نمونه آماده در وبلاگ</strong>
+              مشاهده پاسخ این پرسش که چگونه پیش‌فاکتور آنلاین بسازیم و دانلود نمونه پیش‌فاکتور فروش کالا.
+            </div>
+          </div>
+          <div class="auth-guide-links">
+            <a href="/blog/create-online-proforma-invoice/" class="auth-guide-chip">چگونه پیش‌فاکتور آنلاین بسازیم؟</a>
+            <a href="/blog/professional-invoice-design/" class="auth-guide-chip">چگونه فاکتور فروش طراحی کنیم؟</a>
+            <a href="/blog/digital-stamp-and-signature-on-invoice/" class="auth-guide-chip">طراحی فاکتور با مهر و امضا</a>
+            <a href="/blog/sample-proforma-invoice-goods-services/" class="auth-guide-chip">دانلود نمونه پیش‌فاکتور فروش کالا</a>
+          </div>
+        </section>
       </div>
     `;
   }
@@ -2710,6 +2743,7 @@
             <button class="nav-btn ${ui.route === id ? "active" : ""}" data-nav="${id}">${label}</button>
           `).join("")}
           <div class="sidebar-footer">
+            <a class="apk-download-btn" href="/blog/">وبلاگ و آموزش‌ها</a>
             <a class="apk-download-btn" href="./quotepro.apk" download="QuotePro.apk">دانلود نسخه اندروید (APK)</a>
           </div>
         </aside>
@@ -2925,9 +2959,24 @@
           state = res.data.workspace;
           clearAuthFormState();
           saveState(true);
-          ui.route = state.session?.isAdmin ? "admin" : "dashboard";
-          ui.draft = null;
-          if (state.session?.isAdmin) refreshAdminCloudAccounts();
+          if (state.session?.isAdmin) {
+            ui.route = "admin";
+            ui.draft = null;
+            ui.postAuthAction = null;
+            refreshAdminCloudAccounts();
+          } else if (ui.postAuthAction === "new-quote") {
+            initNewDraft();
+            ui.route = "create";
+            ui.postAuthAction = null;
+          } else if (ui.postAuthAction && ["templates", "account", "store"].includes(ui.postAuthAction)) {
+            ui.route = ui.postAuthAction;
+            ui.draft = null;
+            ui.postAuthAction = null;
+          } else {
+            ui.route = "dashboard";
+            ui.draft = null;
+            ui.postAuthAction = null;
+          }
           showToast(
             ui.authRegisterMode
               ? "پروفایل اختصاصی فروشگاه شما ساخته شد و با اپلیکیشن اندروید نیز همگام است."
@@ -2970,8 +3019,14 @@
                 state = (syncRes?.ok && syncRes?.data?.workspace) ? syncRes.data.workspace : migratedWs;
                 clearAuthFormState();
                 saveState(true);
-                ui.route = "dashboard";
-                ui.draft = null;
+                if (ui.postAuthAction === "new-quote") {
+                  initNewDraft();
+                  ui.route = "create";
+                } else {
+                  ui.route = "dashboard";
+                  ui.draft = null;
+                }
+                ui.postAuthAction = null;
                 showToast("حساب قبلی شما با موفقیت به سرور ابری منتقل و همگام شد.");
                 return;
               }
@@ -3017,8 +3072,14 @@
         state = newWorkspace;
         clearAuthFormState();
         saveState(true);
-        ui.route = "dashboard";
-        ui.draft = null;
+        if (ui.postAuthAction === "new-quote") {
+          initNewDraft();
+          ui.route = "create";
+        } else {
+          ui.route = "dashboard";
+          ui.draft = null;
+        }
+        ui.postAuthAction = null;
         showToast(
           cloudFallbackReason === "kv_unbound"
             ? "پروفایل روی مرورگر ذخیره شد. برای ورود در اپلیکیشن اندروید، QUOTEPRO_KV را در کلودفلر متصل کنید."
@@ -3073,8 +3134,14 @@
         state = existing;
         clearAuthFormState();
         saveState(true);
-        ui.route = "dashboard";
-        ui.draft = null;
+        if (ui.postAuthAction === "new-quote") {
+          initNewDraft();
+          ui.route = "create";
+        } else {
+          ui.route = "dashboard";
+          ui.draft = null;
+        }
+        ui.postAuthAction = null;
         render();
       }
     });
@@ -3979,6 +4046,8 @@
 
   const urlParams = new URLSearchParams(window.location.search);
   const urlOrder = urlParams.get("payment_order");
+  const urlAction = urlParams.get("action");
+  const urlRoute = urlParams.get("route");
   const savedPending = loadPendingPayment();
   if (urlOrder && state) {
     ui.route = "account";
@@ -3989,6 +4058,30 @@
     savePendingPayment(ui.pendingPayment);
     try {
       urlParams.delete("payment_order");
+      const cleanQuery = urlParams.toString();
+      window.history.replaceState({}, "", window.location.pathname + (cleanQuery ? `?${cleanQuery}` : "") + window.location.hash);
+    } catch (_) {}
+  } else if (urlAction === "new-quote" || urlRoute === "create") {
+    if (state && state.session && !state.session.isAdmin) {
+      initNewDraft();
+      ui.route = "create";
+    } else if (!state) {
+      ui.postAuthAction = "new-quote";
+    }
+    try {
+      urlParams.delete("action");
+      urlParams.delete("route");
+      const cleanQuery = urlParams.toString();
+      window.history.replaceState({}, "", window.location.pathname + (cleanQuery ? `?${cleanQuery}` : "") + window.location.hash);
+    } catch (_) {}
+  } else if (urlRoute && ["templates", "account", "store"].includes(urlRoute)) {
+    if (state && state.session && !state.session.isAdmin) {
+      ui.route = urlRoute;
+    } else if (!state) {
+      ui.postAuthAction = urlRoute;
+    }
+    try {
+      urlParams.delete("route");
       const cleanQuery = urlParams.toString();
       window.history.replaceState({}, "", window.location.pathname + (cleanQuery ? `?${cleanQuery}` : "") + window.location.hash);
     } catch (_) {}

@@ -18,6 +18,12 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+/images/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/blog/*
+  Cache-Control: no-cache, must-revalidate
+
 /quotepro.apk
   Content-Type: application/vnd.android.package-archive
   Content-Disposition: attachment; filename="QuotePro.apk"

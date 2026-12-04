@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>آموزش محاسبه مالیات و تخفیف در فاکتور فروش</title>
+  <meta name="description" content="محاسبه مالیات و تخفیف در فاکتور را با مثال عددی یاد بگیرید. فرمول مبلغ نهایی و نکات مهم صدور فاکتور را بخوانید." />
+  <meta name="keywords" content="محاسبه مالیات و تخفیف در فاکتور، محاسبه مالیات فاکتور، محاسبه تخفیف فروش، مالیات بر ارزش افزوده، مبلغ نهایی فاکتور، محاسبه خودکار مبلغ فاکتور، ابزار آنلاین محاسبه و صدور فاکتور، ساخت فاکتور آنلاین" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://quotepro.ir/blog/calculate-tax-and-discount-invoice/" />
+  <meta property="og:type" content="article" />
+  <meta property="article:published_time" content="2026-12-04T00:00:00+03:30" />
+  <meta property="article:modified_time" content="2026-12-04T00:00:00+03:30" />
+  <meta property="og:locale" content="fa_IR" />
+  <meta property="og:site_name" content="QuotePro" />
+  <meta property="og:url" content="https://quotepro.ir/blog/calculate-tax-and-discount-invoice/" />
+  <meta property="og:title" content="آموزش محاسبه مالیات و تخفیف در فاکتور فروش" />
+  <meta property="og:description" content="محاسبه مالیات و تخفیف در فاکتور را با مثال عددی یاد بگیرید. فرمول مبلغ نهایی و نکات مهم صدور فاکتور را بخوانید." />
+  <meta property="og:image" content="https://quotepro.ir/assets/icon.png" />
+  <meta property="og:image:alt" content="ماشین‌حساب و فاکتور برای محاسبه تخفیف و مالیات بر ارزش افزوده" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="آموزش محاسبه مالیات و تخفیف در فاکتور فروش" />
+  <meta name="twitter:description" content="محاسبه مالیات و تخفیف در فاکتور را با مثال عددی یاد بگیرید. فرمول مبلغ نهایی و نکات مهم صدور فاکتور را بخوانید." />
+  <meta name="twitter:image" content="https://quotepro.ir/assets/icon.png" />
+  <link rel="icon" type="image/png" href="/assets/icon.png" />
+  <link rel="stylesheet" href="/blog/blog.css?v=20261204d" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","headline":"چگونه مبلغ مالیات و تخفیف را در فاکتور محاسبه کنیم؟","alternativeHeadline":"آموزش محاسبه مالیات و تخفیف در فاکتور فروش","description":"محاسبه مالیات و تخفیف در فاکتور را با مثال عددی یاد بگیرید. فرمول مبلغ نهایی و نکات مهم صدور فاکتور را بخوانید.","keywords":"محاسبه مالیات و تخفیف در فاکتور، محاسبه مالیات فاکتور، محاسبه تخفیف فروش، مالیات بر ارزش افزوده، مبلغ نهایی فاکتور، محاسبه خودکار مبلغ فاکتور، ابزار آنلاین محاسبه و صدور فاکتور، ساخت فاکتور آنلاین","image":"https://quotepro.ir/assets/icon.png","datePublished":"2026-12-04","dateModified":"2026-12-04","url":"https://quotepro.ir/blog/calculate-tax-and-discount-invoice/","mainEntityOfPage":{"@type":"WebPage","@id":"https://quotepro.ir/blog/calculate-tax-and-discount-invoice/"},"inLanguage":"fa-IR","author":{"@type":"Organization","name":"QuotePro"},"publisher":{"@type":"Organization","name":"QuotePro","url":"https://quotepro.ir/","logo":{"@type":"ImageObject","url":"https://quotepro.ir/assets/icon.png"}}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"صفحه اصلی","item":"https://quotepro.ir/"},{"@type":"ListItem","position":2,"name":"وبلاگ","item":"https://quotepro.ir/blog/"},{"@type":"ListItem","position":3,"name":"چگونه مبلغ مالیات و تخفیف را در فاکتور محاسبه کنیم؟","item":"https://quotepro.ir/blog/calculate-tax-and-discount-invoice/"}]}]}</script>
+</head>
+<body>
+  <header class="blog-header">
+    <div class="blog-header-inner">
+      <a href="/" class="blog-brand">
+        <img src="/assets/icon.png" alt="لوگوی QuotePro" width="40" height="40" />
+        <span>
+          <span class="blog-brand-title">QuotePro</span>
+          <span class="blog-brand-sub">صدور پیش‌فاکتور و فاکتور رسمی</span>
+        </span>
+      </a>
+      <nav class="blog-nav" aria-label="منوی اصلی">
+        <a href="/blog/" class="nav-link">وبلاگ آموزشی</a>
+        <a href="/" class="nav-link">ورود به برنامه</a>
+        <a href="/?action=new-quote" class="btn btn-primary">ساخت پیش‌فاکتور آنلاین</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="blog-main">
+    <div class="article-shell">
+      <nav class="breadcrumb" aria-label="مسیر راهنما">
+        <a href="/">صفحه اصلی</a>
+        <span class="breadcrumb-sep">/</span>
+        <a href="/blog/">وبلاگ</a>
+        <span class="breadcrumb-sep">/</span>
+        <span>چگونه مبلغ مالیات و تخفیف را در فاکتور محاسبه کنیم؟</span>
+      </nav>
+
+      <article class="article-surface">
+        <div class="article-meta-row">
+          <span class="card-tag">محاسبه مالیات و تخفیف در فاکتور</span>
+          <span class="article-date-badge">انتشار و به‌روزرسانی: ۱۴۰۵/۰۹/۱۳</span>
+        </div>
+
+        <h1 class="article-h1">چگونه مبلغ مالیات و تخفیف را در فاکتور محاسبه کنیم؟</h1>
+
+        <figure class="article-hero-figure">
+          <img src="/images/blog/calculate-tax-and-discount-invoice.svg" alt="ماشین‌حساب و فاکتور برای محاسبه تخفیف و مالیات بر ارزش افزوده" width="1600" height="900" loading="eager" decoding="async" />
+        </figure>
+
+        <div class="article-content">
+          <p>اشتباه در جمع ردیف‌ها یا درصد تخفیف می‌تواند به اختلاف با مشتری و ثبت نادرست اطلاعات مالی منجر شود. در این مقاله <strong>محاسبه مالیات و تخفیف در فاکتور</strong> را با فرمول و مثال عددی قدم‌به‌قدم می‌بینید.</p>
+        <h2>چرا محاسبه دقیق مالیات و تخفیف اهمیت دارد؟</h2>
+        <p>فروشنده باید مبلغ کالا یا خدمات، تخفیف و مالیات مربوط را درست حساب کند. اشتباه در این محاسبات ممکن است باعث اختلاف با مشتری یا ثبت نادرست اطلاعات مالی شود.</p>
+        <h2>روش محاسبه مبلغ تخفیف</h2>
+        <p>فرض کنید قیمت یک محصول ۱۰ میلیون تومان است و فروشنده ۱۰ درصد تخفیف می‌دهد.</p>
+        <p><strong>فرمول:</strong> مبلغ تخفیف = قیمت اولیه × درصد تخفیف ÷ ۱۰۰</p>
+        <p><strong>محاسبه:</strong> ۱۰,۰۰۰,۰۰۰ × ۱۰ ÷ ۱۰۰ = ۱,۰۰۰,۰۰۰ تومان</p>
+        <p><strong>قیمت پس از تخفیف:</strong> ۹,۰۰۰,۰۰۰ تومان</p>
+        <h2>روش محاسبه مالیات</h2>
+        <p>نرخ مالیات در مثال زیر صرفاً برای آموزش ۱۰ درصد در نظر گرفته شده و مبلغ مشمول مالیات پس از تخفیف ۹ میلیون تومان است.</p>
+        <p><strong>فرمول:</strong> مالیات = مبلغ مشمول مالیات × نرخ مالیات ÷ ۱۰۰</p>
+        <p><strong>محاسبه:</strong> ۹,۰۰۰,۰۰۰ × ۱۰ ÷ ۱۰۰ = ۹۰۰,۰۰۰ تومان</p>
+        <h2>محاسبه مبلغ نهایی</h2>
+        <div class="table-wrap"><table class="article-table"><thead><tr><th>شرح</th><th class="num">مبلغ (تومان)</th></tr></thead><tbody><tr><td>قیمت اولیه</td><td class="num">۱۰,۰۰۰,۰۰۰</td></tr><tr><td>تخفیف</td><td class="num">۱,۰۰۰,۰۰۰</td></tr><tr><td>مبلغ پس از تخفیف</td><td class="num">۹,۰۰۰,۰۰۰</td></tr><tr><td>مالیات فرضی ۱۰٪</td><td class="num">۹۰۰,۰۰۰</td></tr><tr><td><strong>مبلغ نهایی</strong></td><td class="num"><strong>۹,۹۰۰,۰۰۰</strong></td></tr></tbody></table></div>
+        <h2>نرخ مالیات بر ارزش افزوده در ۱۴۰۵</h2>
+        <p>نرخ مالیات بر ارزش افزوده در سال‌های قبل ۹ درصد بود و طبق قانون بودجه سال ۱۴۰۴ به ۱۰ درصد رسید (یک درصد از آن برای متناسب‌سازی حقوق بازنشستگان اختصاص دارد). در لایحه بودجه ۱۴۰۵ افزایش به ۱۲ درصد مطرح شد، اما بر اساس گزارش‌های منتشرشده، نرخ در سال ۱۴۰۵ همچنان ۱۰ درصد اعلام شده است. برخی کالاها و خدمات معاف هستند یا نرخ خاص دارند.</p>
+        <p>نرخ واقعی را همیشه بر اساس سال، نوع کالا یا خدمت و مقررات جاری از منابع رسمی مانند سایت سازمان امور مالیاتی تأیید کنید. مقدار ۱۰ درصد در مثال‌های این مقاله صرفاً برای آموزش است.</p>
+        <h2>ترتیب محاسبه تخفیف و مالیات</h2>
+        <p>در یک مثال معمولی، ابتدا تخفیف از مبلغ مشمول کسر می‌شود و سپس مالیات محاسبه می‌شود. مبنای محاسبه در عمل باید مطابق مقررات مالیاتی و نوع معامله تعیین شود. اگر فاکتور شما باید به‌صورت صورتحساب الکترونیکی صادر شود، مبنای دقیق را در <a href="https://hpmgroup.co/wp-content/uploads/2022/09/%D8%AF%D8%B3%D8%AA%D9%88%D8%B1%D8%A7%D9%84%D8%B9%D9%85%D9%84_%D9%86%D8%AD%D9%88%D9%87_%D8%B5%D8%AF%D9%88%D8%B1_%D8%B5%D9%88%D8%B1%D8%AA%D8%AD%D8%B3%D8%A7%D8%A8_%D9%88%DB%8C%DA%98%D9%87_%D9%85%D9%88%D8%AF%DB%8C%D8%A7%D9%86_21_03_1401_.pdf#page=8" target="_blank" rel="noopener noreferrer">دستورالعمل صدور صورتحساب الکترونیکی</a> بررسی کنید.</p>
+        <h2>اشتباهات رایج در محاسبه فاکتور</h2>
+        <ul>
+  <li>محاسبه اشتباه درصد تخفیف</li>
+  <li>اعمال چندباره مالیات</li>
+  <li>اشتباه در جمع مبالغ ردیف‌ها</li>
+  <li>استفاده از نرخ مالیاتی نامعتبر</li>
+  <li>مشخص نکردن مبلغ قبل و بعد از تخفیف</li>
+  <li>اشتباه گرفتن تومان و ریال</li>
+</ul>
+        <h2>محاسبه مبالغ فاکتور با QuotePro</h2>
+        <p>هنگام تهیه اسناد فروش، دقت در ثبت قیمت و مبالغ اهمیت زیادی دارد. با QuotePro می‌توانید پیش‌فاکتور و فاکتور را در یک محیط آنلاین آماده کنید. برای آشنایی با ساختار سند، <a href="/blog/sample-proforma-invoice-goods-services/">نمونه پیش‌فاکتور فروش</a> را ببینید.</p>
+        </div>
+
+        <div class="article-disclaimer">سلب مسئولیت: این مقاله جنبه آموزشی دارد و مشاوره مالیاتی نیست. آخرین بازبینی: ۱۴۰۵/۰۹/۱۳.</div>
+
+        <div class="keyword-chips" aria-label="موضوعات و کلمات کلیدی مرتبط">
+          <span class="keyword-chip">محاسبه مالیات و تخفیف در فاکتور</span>
+          <span class="keyword-chip">محاسبه مالیات فاکتور</span>
+          <span class="keyword-chip">محاسبه تخفیف فروش</span>
+          <span class="keyword-chip">مالیات بر ارزش افزوده</span>
+          <span class="keyword-chip">مبلغ نهایی فاکتور</span>
+          <span class="keyword-chip">محاسبه خودکار مبلغ فاکتور</span>
+          <span class="keyword-chip">ابزار آنلاین محاسبه و صدور فاکتور</span>
+          <span class="keyword-chip">ساخت فاکتور آنلاین</span>
+        </div>
+      </article>
+
+      <aside class="cta-banner">
+        <div class="cta-banner-copy">
+          <strong>برای تهیه اسناد فروش حرفه‌ای، QuotePro را بررسی کنید.</strong>
+          <p>از ابزار آنلاین محاسبه و صدور فاکتور QuotePro برای ساخت پیش‌فاکتور رایگان بدون نصب نرم‌افزار و دریافت خروجی PDF فارسی استفاده کنید.</p>
+        </div>
+        <div class="cta-banner-actions">
+          <a href="/?action=new-quote" class="btn btn-cta-light">ساخت پیش‌فاکتور با QuotePro</a>
+          <a href="/blog/" class="btn btn-cta-ghost">همه مقالات وبلاگ</a>
+        </div>
+      </aside>
+
+      <section class="related-section" aria-label="مقالات مرتبط">
+        <h2 class="related-heading">مقالات مرتبط</h2>
+        <div class="related-grid">
+          <a href="/blog/sample-proforma-invoice-goods-services/" class="related-card">
+            <img src="/images/articles/09-sample-proforma-goods-services.jpg" alt="نمونه پیش‌فاکتور فروش کالا و خدمات با جدول اقلام و مبلغ نهایی" width="1200" height="800" loading="lazy" decoding="async" />
+            <div class="related-card-body">
+              <span class="card-tag">نمونه پیش‌فاکتور فروش کالا و خدمات</span>
+              <span class="related-card-title">نمونه پیش‌فاکتور فروش کالا و خدمات + راهنمای تنظیم</span>
+            </div>
+          </a>
+          <a href="/blog/sales-invoice-vs-tax-invoice/" class="related-card">
+            <img src="/images/blog/sales-invoice-vs-tax-invoice.svg" alt="مقایسه فاکتور فروش معمولی و صورتحساب الکترونیکی مالیاتی" width="1600" height="900" loading="lazy" decoding="async" />
+            <div class="related-card-body">
+              <span class="card-tag">تفاوت فاکتور فروش و فاکتور مالیاتی</span>
+              <span class="related-card-title">تفاوت فاکتور فروش و فاکتور مالیاتی چیست؟</span>
+            </div>
+          </a>
+          <a href="/blog/create-online-proforma-invoice/" class="related-card">
+            <img src="/images/articles/06-online-proforma-invoice.jpg" alt="مراحل ساخت پیش‌فاکتور آنلاین روی صفحه لپ‌تاپ با جدول اقلام و مبلغ نهایی" width="1200" height="800" loading="lazy" decoding="async" />
+            <div class="related-card-body">
+              <span class="card-tag">ساخت پیش‌فاکتور آنلاین</span>
+              <span class="related-card-title">چگونه پیش‌فاکتور آنلاین بسازیم؟ آموزش مرحله‌به‌مرحله</span>
+            </div>
+          </a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="blog-footer">
+    <div class="blog-footer-inner">
+      <div>© QuotePro — ابزار آنلاین و اندروید صدور پیش‌فاکتور و فاکتور رسمی</div>
+      <div class="blog-footer-links">
+        <a href="/?action=new-quote">ساخت پیش‌فاکتور</a>
+        <a href="/blog/">وبلاگ و آموزش‌ها</a>
+        <a href="/quotepro.apk" download="QuotePro.apk">دانلود نسخه اندروید</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
