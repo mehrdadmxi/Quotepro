@@ -235,6 +235,11 @@ class CloudSyncRobolectricTest {
                 action == "create_checkout" -> {
                     val plan = req.optString("plan", "MONTHLY")
                     val amountUsd = if (plan == "YEARLY") "5.00" else "0.67"
+                    val buttonUrl = if (plan == "YEARLY") {
+                        "https://blupay.me/buttons/oQminhM2CO"
+                    } else {
+                        "https://blupay.me/buttons/oEFHmnUm6S"
+                    }
                     val orderId = "qp_ord_test_$plan"
                     existing.put("_pendingOrderId", orderId)
                     existing.put("_pendingPlan", plan)
@@ -243,10 +248,7 @@ class CloudSyncRobolectricTest {
                         .put("orderId", orderId)
                         .put("plan", plan)
                         .put("amountUsd", amountUsd)
-                        .put(
-                            "checkoutUrl",
-                            "https://blupay.me/pos/d026a061-2936-4e72-95ae-8dd43acc4711?amount=$amountUsd&currency=USD&order_id=$orderId"
-                        )
+                        .put("checkoutUrl", buttonUrl)
                 }
                 action == "check_order" -> {
                     val paid = existing.optBoolean("_orderPaid", false)
@@ -438,8 +440,7 @@ class CloudSyncRobolectricTest {
         assertTrue(monthlyCheckout.isSuccess)
         val session = monthlyCheckout.getOrThrow()
         assertEquals("0.67", session.amountUsd)
-        assertTrue(session.checkoutUrl.contains("d026a061-2936-4e72-95ae-8dd43acc4711"))
-        assertTrue(session.checkoutUrl.contains("amount=0.67"))
+        assertEquals("https://blupay.me/buttons/oEFHmnUm6S", session.checkoutUrl)
 
         // پیش از تایید وب‌هوک، اشتراک هنوز FREE است
         val beforePay = gateway.checkOrderStatus(session.orderId).getOrThrow()
@@ -460,5 +461,6 @@ class CloudSyncRobolectricTest {
 
         val yearlyCheckout = gateway.createPlanCheckout(SubscriptionPlan.YEARLY).getOrThrow()
         assertEquals("5.00", yearlyCheckout.amountUsd)
+        assertEquals("https://blupay.me/buttons/oQminhM2CO", yearlyCheckout.checkoutUrl)
     }
 }

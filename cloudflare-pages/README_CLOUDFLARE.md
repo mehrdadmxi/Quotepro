@@ -45,12 +45,15 @@ npx wrangler pages deploy . --project-name=quotepro
    - **KV namespace:** `quotepro-accounts`
 4. یک بار پروژه را مجدداً Deploy کنید؛ از این پس تمام حساب‌ها و پروفایل‌ها به‌صورت امن بین وب‌سایت و اپلیکیشن اندروید مشترک و همگام خواهند بود.
 
-## فعال‌سازی درگاه پرداخت اشتراک BluPay POS ($0.67 ماهانه / $5 سالانه)
+## فعال‌سازی درگاه پرداخت اشتراک BluPay ($0.67 ماهانه / $5 سالانه - USDT TRC20)
+- اشتراک ماهانه (۰.۶۷ دلار): `https://blupay.me/buttons/oEFHmnUm6S`
+- اشتراک سالانه (۵ دلار): `https://blupay.me/buttons/oQminhM2CO`
+
 برای فعال‌سازی تایید خودکار پرداخت‌ها از طریق وب‌هوک BluPay:
 1. در پنل Cloudflare Pages وارد پروژه شوید و به بخش **Settings → Variables and secrets** بروید.
 2. یک متغیر از نوع **Secret** (Encrypted) با نام دقیق **`BLUPAY_WEBHOOK_SECRET`** اضافه کنید و مقدار **Webhook signing secret** دریافتی از BluPay را در آن قرار دهید.
-3. *(اختیاری)* اگر در پنل BluPay یک API Key هم برای ساخت فاکتور پویا ایجاد کردید، آن را با نام **`BLUPAY_API_KEY`** در **Variables and secrets** ثبت کنید.
-4. در پنل **BluPay** برای POS خود (`d026a061-2936-4e72-95ae-8dd43acc4711`) آدرس Webhook را دقیقاً روی نشانی زیر تنظیم کنید:
+3. *(اختیاری)* برای جایگزینی لینک دکمه‌ها از متغیرهای `BLUPAY_MONTHLY_BUTTON_URL` و `BLUPAY_YEARLY_BUTTON_URL` استفاده کنید.
+4. در پنل **BluPay** برای POS/فروشگاه خود (`d026a061-2936-4e72-95ae-8dd43acc4711`) آدرس Webhook را دقیقاً روی نشانی زیر تنظیم کنید:
    - `https://quotepro.ir/api/blupay-webhook`
 
 

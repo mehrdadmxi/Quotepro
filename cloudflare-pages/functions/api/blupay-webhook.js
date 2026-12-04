@@ -13,6 +13,7 @@ import {
   orderKey,
   invoiceMapKey,
   userPendingOrderKey,
+  planLatestPendingKey,
   getShopId,
   activateAccountSubscription
 } from "./payment.js";
@@ -264,6 +265,26 @@ export async function onRequestPost(context) {
             order = await storage.getJson(orderKey(pending.orderId));
             orderId = pending.orderId;
           }
+        }
+      }
+    }
+
+    if (!targetIdentity) {
+      const prelimPlan = paidAmount >= SUBSCRIPTION_PLANS.YEARLY.amountNum - 0.01
+        ? SUBSCRIPTION_PLANS.YEARLY
+        : paidAmount >= SUBSCRIPTION_PLANS.MONTHLY.amountNum - 0.01
+          ? SUBSCRIPTION_PLANS.MONTHLY
+          : null;
+      if (prelimPlan) {
+        const latestPlanPending = await storage.getJson(planLatestPendingKey(prelimPlan.plan));
+        if (
+          latestPlanPending?.identity &&
+          latestPlanPending?.orderId &&
+          nowMs - Number(latestPlanPending.createdAtMillis || 0) <= 30 * 60 * 1000
+        ) {
+          targetIdentity = latestPlanPending.identity;
+          orderId = latestPlanPending.orderId;
+          order = await storage.getJson(orderKey(orderId));
         }
       }
     }

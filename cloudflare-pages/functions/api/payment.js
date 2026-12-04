@@ -22,6 +22,7 @@ const SUBSCRIPTION_PLANS = {
     amountUsd: "0.67",
     amountNum: 0.67,
     durationDays: 30,
+    buttonUrl: "https://blupay.me/buttons/oEFHmnUm6S",
     titleFa: "اشتراک ماهانه QuotePro"
   },
   YEARLY: {
@@ -29,6 +30,7 @@ const SUBSCRIPTION_PLANS = {
     amountUsd: "5.00",
     amountNum: 5.0,
     durationDays: 365,
+    buttonUrl: "https://blupay.me/buttons/oQminhM2CO",
     titleFa: "اشتراک سالانه QuotePro"
   }
 };
@@ -45,24 +47,24 @@ function userPendingOrderKey(identity) {
   return `payment_pending_user:${identity}`;
 }
 
+function planLatestPendingKey(plan) {
+  return `payment_pending_plan:${String(plan || "").toUpperCase()}`;
+}
+
 function getShopId(env) {
   return String(env?.BLUPAY_SHOP_ID || DEFAULT_BLUPAY_SHOP_ID).trim() || DEFAULT_BLUPAY_SHOP_ID;
 }
 
-function buildPosCheckoutUrl(env, shopId, planDef, orderId, originUrl, phoneOrEmail) {
-  const baseRaw = String(env?.BLUPAY_POS_URL || "").trim() || `https://blupay.me/pos/${encodeURIComponent(shopId)}`;
-  const url = new URL(baseRaw);
-  url.searchParams.set("amount", planDef.amountUsd);
-  url.searchParams.set("currency", "USD");
-  url.searchParams.set("order_id", orderId);
-  url.searchParams.set("description", `${planDef.titleFa} (${orderId})`);
-  url.searchParams.set("return_url", `${originUrl}/?payment_order=${encodeURIComponent(orderId)}`);
-  url.searchParams.set("callback_url", `${originUrl}/api/blupay-webhook`);
-  const cleanContact = String(phoneOrEmail || "").trim();
-  if (cleanContact.includes("@")) {
-    url.searchParams.set("email", cleanContact);
+function getButtonCheckoutUrl(env, planDef) {
+  if (planDef.plan === "MONTHLY") {
+    const custom = String(env?.BLUPAY_MONTHLY_BUTTON_URL || "").trim();
+    if (/^https:\/\/blupay\.me\//i.test(custom)) return custom;
   }
-  return url.toString();
+  if (planDef.plan === "YEARLY") {
+    const custom = String(env?.BLUPAY_YEARLY_BUTTON_URL || "").trim();
+    if (/^https:\/\/blupay\.me\//i.test(custom)) return custom;
+  }
+  return planDef.buttonUrl;
 }
 
 async function activateAccountSubscription(storage, account, planDef, paymentMeta, nowMs = Date.now()) {
@@ -84,6 +86,13 @@ async function activateAccountSubscription(storage, account, planDef, paymentMet
   delete account.subscription.expiredAtMillis;
   await storage.putJson(accountKey(account.identity), account);
   await storage.del(userPendingOrderKey(account.identity));
+  const latestPlanPending = await storage.getJson(planLatestPendingKey(planDef.plan));
+  if (
+    latestPlanPending &&
+    (latestPlanPending.identity === account.identity || latestPlanPending.orderId === paymentMeta.orderId)
+  ) {
+    await storage.del(planLatestPendingKey(planDef.plan));
+  }
   await upsertIndexEntry(storage, account);
   return account;
 }
@@ -114,10 +123,14 @@ export async function onRequestPost(context) {
         ok: true,
         gateway: "blupay",
         shopId,
-        currency: "USD",
+        currency: "USDT-TRC20",
         plans: {
           MONTHLY: SUBSCRIPTION_PLANS.MONTHLY.amountUsd,
           YEARLY: SUBSCRIPTION_PLANS.YEARLY.amountUsd
+        },
+        buttons: {
+          MONTHLY: getButtonCheckoutUrl(context.env, SUBSCRIPTION_PLANS.MONTHLY),
+          YEARLY: getButtonCheckoutUrl(context.env, SUBSCRIPTION_PLANS.YEARLY)
         },
         webhookUrl: `${originUrl}/api/blupay-webhook`
       });
@@ -162,49 +175,9 @@ export async function onRequestPost(context) {
       }
 
       const orderId = `qp_ord_${nowMs}_${bytesToHex(crypto.getRandomValues(new Uint8Array(4)))}`;
-      let checkoutUrl = buildPosCheckoutUrl(context.env, shopId, planDef, orderId, originUrl, account.phoneOrEmail);
-      let invoiceId = null;
-      let mode = "pos";
-
-      const apiKey = String(context.env?.BLUPAY_API_KEY || "").trim();
-      if (apiKey) {
-        try {
-          const invoiceRes = await fetch("https://blupay.me/api/v1/invoices", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Authorization": `Bearer ${apiKey}`
-            },
-            body: JSON.stringify({
-              shop_id: shopId,
-              amount: planDef.amountUsd,
-              currency: "USD",
-              order_id: orderId,
-              description: `${planDef.titleFa} (${account.phoneOrEmail})`,
-              callback_url: `${originUrl}/api/blupay-webhook`,
-              return_url: `${originUrl}/?payment_order=${encodeURIComponent(orderId)}`,
-              metadata: {
-                order_id: orderId,
-                user_id: account.userId,
-                identity: account.identity,
-                plan: planDef.plan
-              }
-            })
-          });
-          if (invoiceRes.ok) {
-            const invJson = await invoiceRes.json().catch(() => null);
-            const invData = invJson?.data || invJson?.invoice || invJson;
-            const hostedUrl = invData?.hosted_url || invData?.checkout_url || invData?.payment_url || invData?.url;
-            if (typeof hostedUrl === "string" && /^https:\/\/blupay\.me\//i.test(hostedUrl)) {
-              checkoutUrl = hostedUrl;
-              invoiceId = invData?.id ? String(invData.id) : null;
-              mode = "invoice_api";
-            }
-          }
-        } catch (_) {
-          // در صورت خطای ارتباط با API فاکتور، همان لینک POS اختصاصی شاپ استفاده می‌شود
-        }
-      }
+      const checkoutUrl = getButtonCheckoutUrl(context.env, planDef);
+      const invoiceId = null;
+      const mode = "button";
 
       const orderRecord = {
         orderId,
@@ -214,7 +187,7 @@ export async function onRequestPost(context) {
         shopId,
         plan: planDef.plan,
         amountUsd: planDef.amountUsd,
-        currency: "USD",
+        currency: "USDT-TRC20",
         status: "PENDING",
         mode,
         invoiceId,
@@ -230,16 +203,21 @@ export async function onRequestPost(context) {
         amountUsd: planDef.amountUsd,
         createdAtMillis: nowMs
       });
-      if (invoiceId) {
-        await storage.putJson(invoiceMapKey(invoiceId), { orderId });
-      }
+      await storage.putJson(planLatestPendingKey(planDef.plan), {
+        orderId,
+        userId: account.userId,
+        identity: account.identity,
+        plan: planDef.plan,
+        amountUsd: planDef.amountUsd,
+        createdAtMillis: nowMs
+      });
 
       return jsonResponse(request, {
         ok: true,
         orderId,
         plan: planDef.plan,
         amountUsd: planDef.amountUsd,
-        currency: "USD",
+        currency: "USDT-TRC20",
         shopId,
         mode,
         checkoutUrl,
@@ -330,6 +308,7 @@ export {
   orderKey,
   invoiceMapKey,
   userPendingOrderKey,
+  planLatestPendingKey,
   getShopId,
   activateAccountSubscription,
   normalizeIdentity

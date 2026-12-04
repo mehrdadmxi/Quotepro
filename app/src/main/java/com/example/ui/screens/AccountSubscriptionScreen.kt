@@ -342,7 +342,7 @@ fun AccountSubscriptionScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "پلن‌های اشتراک (درگاه BluPay POS)",
+                        text = "پلن‌های اشتراک (درگاه مستقیم BluPay - USDT TRC20)",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -358,13 +358,13 @@ fun AccountSubscriptionScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "راهنمای مهم پرداخت با تتر (USDT):",
+                                text = "راهنمای مهم پرداخت با تتر (USDT TRC20):",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = RoyalBlue
                             )
                             Text(
-                                text = "لطفاً هنگام پرداخت در درگاه BluPay، حتماً ارز USDT را روی شبکه Tron (TRC20) انتخاب و ارسال کنید. بلافاصله پس از تایید پرداخت، اشتراک فعال و در پایان دوره به‌صورت خودکار غیرفعال می‌شود.",
+                                text = "با انتخاب طرح، مستقیماً به دکمه پرداخت BluPay با مبلغ مشخص و ارز USDT در شبکه Tron (TRC20) منتقل می‌شوید. بلافاصله پس از تایید پرداخت، اشتراک فعال و در پایان دوره به‌صورت خودکار غیرفعال می‌شود.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
