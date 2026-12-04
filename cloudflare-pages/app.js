@@ -2102,6 +2102,8 @@
     const previewDoc = { ...d, customer };
     const totals = calcTotals(previewDoc);
     const expiry = addShamsiDays(d.issueDate, Number(d.validityDays) || 7);
+    const selectedDraftTpl = getTemplateById(d.templateId);
+    const unlockedTplCount = TEMPLATES.filter((t) => isTemplateUnlocked(t)).length;
 
     return `
       <div class="stack">
@@ -2237,23 +2239,46 @@
         </div>
 
         <div class="card stack">
-          <div class="grid-4">
+          <div class="grid-3">
             <div class="field"><label>تخفیف کل (تومان)</label><input class="input money-input" id="draft-discount" type="text" inputmode="numeric" placeholder="0" value="${esc(formatMoneyInput(d.invoiceDiscount || ""))}" /></div>
             <div class="field"><label>مالیات (٪)</label><input class="input" id="draft-tax" type="number" min="0" max="100" step="0.5" placeholder="0" value="${esc(d.taxPercent)}" /></div>
             <div class="field"><label>هزینه جانبی (تومان)</label><input class="input money-input" id="draft-fee" type="text" inputmode="numeric" placeholder="0" value="${esc(formatMoneyInput(d.extraFee || ""))}" /></div>
-            <div class="field">
-              <div class="row-between">
-                <label>قالب رسمی سند (${toFaDigits(TEMPLATES.filter((t) => isTemplateUnlocked(t)).length)} از ${toFaDigits(TEMPLATES.length)} فعال)</label>
-                <button type="button" class="btn btn-outline" style="min-height:28px;padding:2px 8px;font-size:0.74rem;" data-nav="templates">مشاهده همه قالب‌ها</button>
+          </div>
+
+          <div class="create-tpl-section">
+            <div class="row-between">
+              <div>
+                <div class="create-tpl-title">انتخاب قالب سند</div>
+                <div class="page-sub">${toFaDigits(unlockedTplCount)} از ${toFaDigits(TEMPLATES.length)} قالب برای حساب شما فعال است</div>
               </div>
-              <select class="select" id="draft-template">
-                ${TEMPLATES.map((t) => {
-                  const unlocked = isTemplateUnlocked(t);
-                  const meta = templateTierMeta(t.tier);
-                  const lockTag = unlocked ? "" : ` 🔒 (${meta.label})`;
-                  return `<option value="${t.id}" ${t.id === d.templateId ? "selected" : ""}>${esc(t.nameFa)} (${t.badgeTagFa})${lockTag}</option>`;
-                }).join("")}
-              </select>
+              <div class="create-tpl-active-pill" id="create-tpl-active-pill">
+                <span class="create-tpl-dot" style="background:${esc(selectedDraftTpl.accent || selectedDraftTpl.primary)};"></span>
+                <span>قالب فعال: <strong>${esc(selectedDraftTpl.nameFa)}</strong></span>
+              </div>
+            </div>
+
+            <div class="create-tpl-grid" role="radiogroup" aria-label="انتخاب قالب سند">
+              ${TEMPLATES.map((t) => {
+                const selected = t.id === selectedDraftTpl.id;
+                const unlocked = isTemplateUnlocked(t);
+                const meta = templateTierMeta(t.tier);
+                return `
+                  <button type="button"
+                    class="create-tpl-card ${selected ? "is-selected" : ""} ${!unlocked ? "is-locked" : ""}"
+                    data-select-draft-tpl="${t.id}"
+                    role="radio"
+                    aria-checked="${selected ? "true" : "false"}">
+                    ${renderTemplateMiniWireframeHtml(t)}
+                    <div class="create-tpl-info">
+                      <div class="create-tpl-name">${esc(t.nameFa)}</div>
+                      <div class="create-tpl-cat">${esc(t.badgeTagFa || t.cat)}</div>
+                      <div class="create-tpl-status ${selected ? "is-active" : unlocked ? "is-open" : "is-locked"}">
+                        ${selected ? "✓ انتخاب‌شده" : unlocked ? meta.label : `🔒 ${meta.label}`}
+                      </div>
+                    </div>
+                  </button>
+                `;
+              }).join("")}
             </div>
           </div>
 
@@ -3871,14 +3896,32 @@
       ui.draft.extraFee = numVal;
       refreshDraftTotalsDom();
     });
-    document.getElementById("draft-template")?.addEventListener("change", (e) => {
-      const nextTpl = getTemplateById(e.target.value);
-      if (!isTemplateUnlocked(nextTpl)) {
-        const meta = templateTierMeta(nextTpl.tier);
-        e.target.value = ui.draft.templateId || "tpl_formal";
-        return showToast(`قالب «${nextTpl.nameFa}» ویژه ${meta.label} است؛ از بخش «قالب‌ها» پیش‌نمایش زنده را ببینید یا اشتراک خود را ارتقا دهید.`);
-      }
-      ui.draft.templateId = nextTpl.id;
+    document.querySelectorAll("[data-select-draft-tpl]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextTpl = getTemplateById(btn.getAttribute("data-select-draft-tpl"));
+        if (!isTemplateUnlocked(nextTpl)) {
+          const meta = templateTierMeta(nextTpl.tier);
+          return showToast(`قالب «${nextTpl.nameFa}» ویژه ${meta.label} است؛ از بخش «حساب» اشتراک خود را ارتقا دهید.`);
+        }
+        ui.draft.templateId = nextTpl.id;
+        document.querySelectorAll("[data-select-draft-tpl]").forEach((card) => {
+          const cardTpl = getTemplateById(card.getAttribute("data-select-draft-tpl"));
+          const isSel = cardTpl.id === nextTpl.id;
+          const cardUnlocked = isTemplateUnlocked(cardTpl);
+          const cardMeta = templateTierMeta(cardTpl.tier);
+          card.classList.toggle("is-selected", isSel);
+          card.setAttribute("aria-checked", isSel ? "true" : "false");
+          const statusEl = card.querySelector(".create-tpl-status");
+          if (statusEl) {
+            statusEl.className = `create-tpl-status ${isSel ? "is-active" : cardUnlocked ? "is-open" : "is-locked"}`;
+            statusEl.textContent = isSel ? "✓ انتخاب‌شده" : cardUnlocked ? cardMeta.label : `🔒 ${cardMeta.label}`;
+          }
+        });
+        const activePill = document.getElementById("create-tpl-active-pill");
+        if (activePill) {
+          activePill.innerHTML = `<span class="create-tpl-dot" style="background:${esc(nextTpl.accent || nextTpl.primary)};"></span><span>قالب فعال: <strong>${esc(nextTpl.nameFa)}</strong></span>`;
+        }
+      });
     });
     document.getElementById("draft-notes")?.addEventListener("input", (e) => { ui.draft.notes = e.target.value; });
     document.getElementById("draft-logo")?.addEventListener("change", (e) => { ui.draft.includeLogo = e.target.checked; });
