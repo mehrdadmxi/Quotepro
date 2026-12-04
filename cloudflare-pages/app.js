@@ -1748,10 +1748,10 @@
               ${s.sellerSignatureDataUrl ? `<button type="button" class="btn btn-danger" style="min-height:36px;" data-action="clear-seller-sig">حذف امضا</button>` : ""}
             </div>
           </div>
-          <div style="border:1px solid var(--border);border-radius:10px;padding:10px;min-height:76px;display:flex;align-items:center;justify-content:center;background:#fcfdff;">
+          <div class="sig-preview-box">
             ${s.sellerSignatureDataUrl
               ? `<img src="${esc(s.sellerSignatureDataUrl)}" alt="امضای فروشنده" style="max-height:70px;max-width:100%;object-fit:contain;" />`
-              : `<span class="page-sub">هنوز امضایی برای فروشنده ثبت نشده است</span>`}
+              : `<span style="color:#64748b;font-size:0.82rem;">هنوز امضایی برای فروشنده ثبت نشده است</span>`}
           </div>
         </div>
 
@@ -1953,7 +1953,7 @@
             </div>
           </div>
 
-          <div style="border:1px dashed var(--blue);border-radius:12px;padding:12px;background:#fafcff;">
+          <div class="quick-add-box">
             <div class="page-sub" style="margin-bottom:8px;">افزودن ردیف با تایپ دستی:</div>
             <div class="quick-add-grid">
               <div class="field quick-title-field">
@@ -1983,7 +1983,7 @@
 
           <div class="stack">
             ${d.items.map((it, idx) => `
-              <div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:#f8fafc;">
+              <div class="line-item-card">
                 <div class="row-between" style="margin-bottom:8px;">
                   <span class="badge badge-draft">ردیف ${toFaDigits(idx + 1)}</span>
                   <button type="button" class="btn btn-danger" style="min-height:32px;padding:2px 10px;" data-remove-line="${esc(it.id)}">حذف</button>
@@ -2036,7 +2036,7 @@
           </div>
         </div>
 
-        <div class="card" style="background:var(--blue-soft);border-color:#bfdbfe;">
+        <div class="card quote-summary-card">
           <div class="row-between"><span>جمع اقلام:</span><strong id="draft-sub-total">${formatToman(totals.subAfterLine)}</strong></div>
           <div class="row-between"><span id="draft-tax-label">مالیات (${toFaDigits(d.taxPercent)}٪):</span><strong id="draft-tax-total">${formatToman(totals.taxAmount)}</strong></div>
           <div class="row-between" style="font-size:1.05rem;color:var(--navy);margin-top:6px;">
@@ -2258,8 +2258,8 @@
           <div class="tpl-conversion-banner no-print">
             <div class="row-between">
               <div>
-                <strong style="color:#92400e;font-size:0.98rem;">پیش‌نمایش قالب «${esc(activeTpl.nameFa)}»</strong>
-                <div style="font-size:0.84rem;color:#78350F;margin-top:3px;">${esc(activeTierMeta.promoMsg)} پرداخت آنی با USDT (شبکه Tron TRC20) انجام می‌شود.</div>
+                <strong style="color:#fef3c7;font-size:0.98rem;">پیش‌نمایش قالب «${esc(activeTpl.nameFa)}»</strong>
+                <div style="font-size:0.84rem;color:#fde68a;margin-top:3px;">${esc(activeTierMeta.promoMsg)} پرداخت آنی با USDT (شبکه Tron TRC20) انجام می‌شود.</div>
               </div>
               <span class="tpl-tier-pill ${activeTierMeta.cls}">${activeTierMeta.label}</span>
             </div>
@@ -2356,9 +2356,9 @@
         </div>
 
         ${!hasCloudToken ? `
-          <div class="card stack" style="border:2px solid #F59E0B;background:#FFFBEB;">
-            <strong style="color:#92400E;">اتصال ابری این نشست هنوز فعال نشده است</strong>
-            <div class="page-sub" style="color:#78350F;">
+          <div class="card stack glass-warn-banner">
+            <strong style="color:#fef3c7;">اتصال ابری این نشست هنوز فعال نشده است</strong>
+            <div class="page-sub" style="color:#fde68a;">
               این حساب از نسخه قبلی روی مرورگر باقی مانده است. برای اتصال به درگاه پرداخت تتر (BluPay) و همگام‌سازی ابری با اپلیکیشن، یک‌بار خارج شوید و دوباره وارد شوید (یا ثبت‌نام کنید).
             </div>
             <div>
@@ -2382,7 +2382,7 @@
               <span>مدت ${sub.lastExpiredPlan === "YEARLY" ? "اشتراک سالانه" : "اشتراک ماهانه"} قبلی شما به پایان رسید و به‌صورت خودکار به پلن پایه بازگشت.</span>
             </div>
           ` : ""}
-          <div class="page-sub" style="background:#EFF6FF;color:#1E40AF;padding:10px 12px;border-radius:10px;border:1px solid #BFDBFE;line-height:1.7;">
+          <div class="page-sub glass-info-banner">
             <strong>نکته مهم پرداخت (درگاه مستقیم تتر BluPay - USDT TRC20):</strong> با کلیک روی «انتخاب این طرح و پرداخت» مستقیماً به دکمه پرداخت BluPay با مبلغ دقیق و ارز <strong>USDT در شبکه Tron (TRC20)</strong> منتقل می‌شوید؛ بلافاصله پس از تایید، اشتراک شما برای مدت ۳۰ روز یا ۱ سال فعال شده و پس از پایان دوره به‌صورت خودکار غیرفعال می‌شود.
           </div>
         </div>
@@ -2730,14 +2730,13 @@
 
   function render() {
     const root = document.getElementById("app");
+    ensureAuthVideoLayer(true);
     if (!state || !state.session) {
       document.body.classList.remove("modal-open");
-      ensureAuthVideoLayer(true);
       root.innerHTML = renderAuth() + (ui.toast ? `<div class="toast no-print">${esc(ui.toast)}</div>` : "");
       bindEvents();
       return;
     }
-    ensureAuthVideoLayer(false);
     document.body.classList.toggle("modal-open", Boolean(ui.modal));
 
     if (state.session?.isAdmin) {
