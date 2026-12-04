@@ -36,7 +36,7 @@ data class StoreProfile(
     val useBuiltInStamp: Boolean = false,
     val sellerSignatureUri: String? = null,
     val sellerSignatureStrokes: List<SignatureStroke> = emptyList(),
-    val defaultTaxPercent: Double = 9.0,
+    val defaultTaxPercent: Double = 0.0,
     val defaultValidityDays: Int = 7,
     val defaultNotes: String = ""
 ) {
@@ -197,7 +197,7 @@ data class QuoteDocument(
     val validityDays: Int,
     val items: List<DocumentLineItem>,
     val invoiceDiscount: Long = 0L,
-    val taxPercent: Double = 9.0,
+    val taxPercent: Double = 0.0,
     val extraFee: Long = 0L,
     val notes: String = "",
     val templateId: String = "tpl_simple",

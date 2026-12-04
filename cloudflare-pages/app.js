@@ -793,7 +793,8 @@
         stampDataUrl: "",
         useBuiltInStamp: false,
         sellerSignatureDataUrl: "",
-        defaultTaxPercent: 9,
+        defaultTaxPercent: 0,
+        taxCustomized: false,
         defaultValidityDays: 7,
         defaultNotes: ""
       },
@@ -1176,6 +1177,16 @@
     }, 3400);
   }
 
+  function resolveStoreDefaultTax(store) {
+    if (!store) return 0;
+    const raw = store.defaultTaxPercent;
+    if (raw === undefined || raw === null || raw === "") return 0;
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return 0;
+    if (num === 9 && store.taxCustomized !== true) return 0;
+    return Math.min(100, Math.max(0, num));
+  }
+
   function initNewDraft() {
     const year = shamsiOffset(0).year;
     ui.draft = {
@@ -1194,7 +1205,7 @@
       validityDays: state.store.defaultValidityDays || 7,
       items: [],
       invoiceDiscount: 0,
-      taxPercent: state.store.defaultTaxPercent ?? 9,
+      taxPercent: resolveStoreDefaultTax(state.store),
       extraFee: 0,
       notes: state.store.defaultNotes || "",
       templateId: "tpl_formal",
@@ -1477,106 +1488,120 @@
     const passVal = af.password || "";
     return `
       <div class="auth-wrap">
-        <div class="card auth-card stack">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <img src="./assets/icon.png" alt="QuotePro" style="width:48px;height:48px;border-radius:12px;border:1px solid var(--border);" />
+        <div class="auth-stage">
+          <div class="auth-glass auth-card stack">
+            <div class="auth-brand-row">
+              <div class="auth-brand-left">
+                <img src="./assets/icon.png" alt="QuotePro" class="auth-brand-logo" />
+                <div>
+                  <h1 class="auth-brand-name">QuotePro</h1>
+                  <p class="auth-brand-sub">صدور پیش‌فاکتور و فاکتور رسمی</p>
+                </div>
+              </div>
+              <span class="auth-pill-badge">وب و اندروید</span>
+            </div>
+
+            ${ui.expiredNotice ? `
+              <div class="notice-warn" id="auth-expired-notice">
+                <span>${esc(ui.expiredNotice)}</span>
+                <button type="button" class="auth-glass-btn" style="min-height:30px;padding:2px 10px;font-size:0.74rem;" data-action="dismiss-expired-notice">بستن</button>
+              </div>
+            ` : ""}
+
+            <div class="auth-tabs" role="tablist" aria-label="حالت احراز هویت">
+              <button type="button" class="auth-tab-btn ${!isReg ? "active" : ""}" data-action="auth-mode" data-mode="login">ورود به حساب</button>
+              <button type="button" class="auth-tab-btn ${isReg ? "active" : ""}" data-action="auth-mode" data-mode="register">ثبت‌نام فروشگاه</button>
+            </div>
+
+            <form id="auth-form" class="stack">
+              ${isReg ? `
+                <div class="field">
+                  <label>نام و نام خانوادگی مدیر *</label>
+                  <input class="input" name="fullName" value="${esc(af.fullName || "")}" placeholder="نام مدیر یا مسئول فروش" required />
+                </div>
+                <div class="field">
+                  <label>نام فروشگاه یا شرکت *</label>
+                  <input class="input" name="storeName" value="${esc(af.storeName || "")}" placeholder="نام کسب‌وکار شما" required />
+                </div>
+                <div class="field">
+                  <label>نام صنف / رسته شغلی *</label>
+                  <input class="input" name="guildName" value="${esc(af.guildName || "")}" placeholder="مثلاً: تجهیزات اداری، تأسیسات، پوشاک..." required />
+                </div>
+              ` : ""}
+              <div class="field">
+                <label>شماره موبایل یا ایمیل *</label>
+                <input class="input" name="phoneOrEmail" value="${esc(af.phoneOrEmail || "")}" placeholder="۰۹۱۲..." required />
+              </div>
+              <div class="field">
+                <label>رمز عبور قوی *</label>
+                <div class="auth-pwd-wrap">
+                  <input class="input" id="auth-password-input" type="password" name="password" value="${esc(passVal)}" placeholder="حداقل ۸ کاراکتر، حروف بزرگ و کوچک، عدد و نماد" required />
+                  <button type="button" class="auth-pwd-toggle" data-action="toggle-auth-pwd" data-target="auth-password-input">نمایش</button>
+                </div>
+              </div>
+              <div id="auth-pwd-checklist">
+                ${(isReg || passVal.length > 0)
+                  ? renderPasswordChecklistHtml(passVal)
+                  : `<div class="page-sub">الزام رمز عبور قوی: حداقل ۸ کاراکتر شامل حروف بزرگ و کوچک انگلیسی، عدد و نماد (مثل @ # $ ! %).</div>`}
+              </div>
+              ${isReg ? `
+                <div class="field">
+                  <label>تکرار رمز عبور *</label>
+                  <div class="auth-pwd-wrap">
+                    <input class="input" id="auth-confirm-password-input" type="password" name="confirmPassword" value="${esc(af.confirmPassword || "")}" placeholder="رمز عبور را مجدداً وارد کنید" required />
+                    <button type="button" class="auth-pwd-toggle" data-action="toggle-auth-pwd" data-target="auth-confirm-password-input">نمایش</button>
+                  </div>
+                </div>
+              ` : ""}
+              <button type="submit" class="btn btn-lg auth-submit-btn" ${ui.authLoading ? "disabled" : ""}>
+                ${ui.authLoading ? "در حال اتصال به سرور..." : (isReg ? "ثبت‌نام و ساخت پروفایل اختصاصی" : "ورود به پنل فروش")}
+              </button>
+            </form>
+
+            <div class="page-sub" style="line-height:1.6;">
+              ${isReg
+                ? "با ثبت‌نام، پروفایل اختصاصی فروشگاه شما ذخیره می‌شود و با همین شماره تماس یا ایمیل و رمز عبور می‌توانید در اپلیکیشن اندروید QuotePro نیز وارد شوید. حساب‌های بدون ورود به مدت ۱ سال (۳۶۵ روز) به‌صورت خودکار حذف می‌شوند."
+                : "اگر قبلاً در وب‌سایت یا اپلیکیشن اندروید ثبت‌نام کرده‌اید، با همان شماره تماس یا ایمیل و رمز عبور قوی وارد شوید."}
+            </div>
+
+            <div class="auth-secondary-links">
+              <a href="./quotepro.apk" class="auth-glass-btn" download="QuotePro.apk">دانلود نسخه اندروید (APK)</a>
+              <a href="/blog/" class="auth-glass-btn">وبلاگ و آموزش‌ها</a>
+            </div>
+          </div>
+
+          <section class="auth-glass auth-features-card" aria-label="امکانات QuotePro">
             <div>
-              <h1 style="font-size:1.25rem;color:var(--navy);">QuotePro</h1>
-              <p class="page-sub">صدور پیش‌فاکتور و فاکتور رسمی</p>
+              <span class="auth-pill-badge">ساخت پیش‌فاکتور رایگان بدون نصب نرم‌افزار</span>
+              <h2 class="auth-hero-title" style="margin-top:10px;">ابزار آنلاین محاسبه و صدور فاکتور و پیش‌فاکتور</h2>
+              <p class="auth-hero-desc" style="margin-top:6px;">QuotePro یک نرم‌افزار صدور فاکتور برای کسب‌وکارهای کوچک است که امکان صدور پیش‌فاکتور آنلاین، مدیریت مشتریان و دریافت خروجی PDF فارسی را روی موبایل و دسکتاپ فراهم می‌کند.</p>
             </div>
-          </div>
-
-          ${ui.expiredNotice ? `
-            <div class="notice-warn" id="auth-expired-notice">
-              <span>${esc(ui.expiredNotice)}</span>
-              <button type="button" class="btn btn-outline" style="min-height:30px;padding:2px 8px;font-size:0.74rem;" data-action="dismiss-expired-notice">بستن</button>
-            </div>
-          ` : ""}
-
-          <div class="grid-2">
-            <button type="button" class="btn ${!isReg ? "btn-primary" : "btn-outline"}" data-action="auth-mode" data-mode="login">ورود به حساب</button>
-            <button type="button" class="btn ${isReg ? "btn-primary" : "btn-outline"}" data-action="auth-mode" data-mode="register">ثبت‌نام فروشگاه</button>
-          </div>
-
-          <form id="auth-form" class="stack">
-            ${isReg ? `
-              <div class="field">
-                <label>نام و نام خانوادگی مدیر *</label>
-                <input class="input" name="fullName" value="${esc(af.fullName || "")}" placeholder="نام مدیر یا مسئول فروش" required />
+            <div class="auth-feature-grid">
+              <div class="auth-feature-item">
+                <strong>ساخت فاکتور با لوگوی شرکت و مهر</strong>
+                طراحی فاکتور با مهر و امضا، درج لوگوی فروشگاه و انتخاب قالب‌های رسمی متنوع.
               </div>
-              <div class="field">
-                <label>نام فروشگاه یا شرکت *</label>
-                <input class="input" name="storeName" value="${esc(af.storeName || "")}" placeholder="نام کسب‌وکار شما" required />
+              <div class="auth-feature-item">
+                <strong>محاسبه خودکار مبلغ فاکتور</strong>
+                ثبت کالا یا ساخت پیش‌فاکتور برای فروش خدمات با محاسبه خودکار تخفیف، مالیات و جمع کل.
               </div>
-              <div class="field">
-                <label>نام صنف / رسته شغلی *</label>
-                <input class="input" name="guildName" value="${esc(af.guildName || "")}" placeholder="مثلاً: تجهیزات اداری، تأسیسات، پوشاک..." required />
+              <div class="auth-feature-item">
+                <strong>ساخت فاکتور PDF فارسی</strong>
+                دریافت فوری خروجی PDF فارسی با تقویم شمسی و اشتراک‌گذاری سریع برای مشتری.
               </div>
-            ` : ""}
-            <div class="field">
-              <label>شماره موبایل یا ایمیل *</label>
-              <input class="input" name="phoneOrEmail" value="${esc(af.phoneOrEmail || "")}" placeholder="۰۹۱۲..." required />
-            </div>
-            <div class="field">
-              <label>رمز عبور قوی *</label>
-              <input class="input" id="auth-password-input" type="password" name="password" value="${esc(passVal)}" placeholder="حداقل ۸ کاراکتر، حروف بزرگ و کوچک، عدد و نماد" required />
-            </div>
-            <div id="auth-pwd-checklist">
-              ${(isReg || passVal.length > 0)
-                ? renderPasswordChecklistHtml(passVal)
-                : `<div class="page-sub">الزام رمز عبور قوی: حداقل ۸ کاراکتر شامل حروف بزرگ و کوچک انگلیسی، عدد و نماد (مثل @ # $ ! %).</div>`}
-            </div>
-            ${isReg ? `
-              <div class="field">
-                <label>تکرار رمز عبور *</label>
-                <input class="input" id="auth-confirm-password-input" type="password" name="confirmPassword" value="${esc(af.confirmPassword || "")}" placeholder="رمز عبور را مجدداً وارد کنید" required />
+              <div class="auth-feature-item">
+                <strong>همگام‌سازی ابری وب و اندروید</strong>
+                دسترسی یکپارچه به اسناد، کالاها و مشتریان با همان حساب کاربری در گوشی و مرورگر.
               </div>
-            ` : ""}
-            <button type="submit" class="btn btn-primary btn-lg" ${ui.authLoading ? "disabled" : ""}>
-              ${ui.authLoading ? "در حال اتصال به سرور..." : (isReg ? "ثبت‌نام و ساخت پروفایل اختصاصی" : "ورود به پنل فروش")}
-            </button>
-          </form>
-
-          <div class="page-sub" style="line-height:1.55;">
-            ${isReg
-              ? "با ثبت‌نام، پروفایل اختصاصی فروشگاه شما ذخیره می‌شود و با همین شماره تماس یا ایمیل و رمز عبور می‌توانید در اپلیکیشن اندروید QuotePro نیز وارد شوید. حساب‌های بدون ورود به مدت ۱ سال (۳۶۵ روز) به‌صورت خودکار حذف می‌شوند."
-              : "اگر قبلاً در وب‌سایت یا اپلیکیشن اندروید ثبت‌نام کرده‌اید، با همان شماره تماس یا ایمیل و رمز عبور قوی وارد شوید."}
-          </div>
-
-          <a href="./quotepro.apk" class="btn btn-outline" download="QuotePro.apk">دانلود نسخه اندروید (QuotePro.apk)</a>
-          <a href="/blog/" class="btn btn-outline">وبلاگ و راهنمای ساخت پیش‌فاکتور</a>
+            </div>
+            <div class="auth-guide-links">
+              <a href="/blog/create-online-proforma-invoice/" class="auth-guide-chip">چگونه پیش‌فاکتور آنلاین بسازیم؟</a>
+              <a href="/blog/professional-invoice-design/" class="auth-guide-chip">چگونه فاکتور فروش طراحی کنیم؟</a>
+              <a href="/blog/digital-stamp-and-signature-on-invoice/" class="auth-guide-chip">طراحی فاکتور با مهر و امضا</a>
+              <a href="/blog/sample-proforma-invoice-goods-services/" class="auth-guide-chip">دانلود نمونه پیش‌فاکتور فروش کالا</a>
+            </div>
+          </section>
         </div>
-
-        <section class="auth-features-card stack" aria-label="امکانات QuotePro">
-          <div>
-            <h2 style="font-size:1rem;font-weight:800;color:var(--navy);">ابزار آنلاین محاسبه و صدور فاکتور و پیش‌فاکتور</h2>
-            <p class="page-sub" style="margin-top:4px;">QuotePro یک نرم‌افزار صدور فاکتور برای کسب‌وکارهای کوچک است که امکان ساخت پیش‌فاکتور رایگان بدون نصب نرم‌افزار را روی موبایل و دسکتاپ فراهم می‌کند.</p>
-          </div>
-          <div class="auth-feature-grid">
-            <div class="auth-feature-item">
-              <strong>ساخت فاکتور با لوگوی شرکت و مهر</strong>
-              طراحی فاکتور با مهر و امضا، درج لوگوی فروشگاه و انتخاب قالب‌های رسمی متنوع.
-            </div>
-            <div class="auth-feature-item">
-              <strong>محاسبه خودکار مبلغ فاکتور</strong>
-              ثبت کالا یا ساخت پیش‌فاکتور برای فروش خدمات با محاسبه خودکار تخفیف، مالیات و جمع کل.
-            </div>
-            <div class="auth-feature-item">
-              <strong>ساخت فاکتور PDF فارسی</strong>
-              دریافت فوری خروجی PDF فارسی با تقویم شمسی و اشتراک‌گذاری سریع برای مشتری.
-            </div>
-            <div class="auth-feature-item">
-              <strong>آموزش و نمونه آماده در وبلاگ</strong>
-              مشاهده پاسخ این پرسش که چگونه پیش‌فاکتور آنلاین بسازیم و دانلود نمونه پیش‌فاکتور فروش کالا.
-            </div>
-          </div>
-          <div class="auth-guide-links">
-            <a href="/blog/create-online-proforma-invoice/" class="auth-guide-chip">چگونه پیش‌فاکتور آنلاین بسازیم؟</a>
-            <a href="/blog/professional-invoice-design/" class="auth-guide-chip">چگونه فاکتور فروش طراحی کنیم؟</a>
-            <a href="/blog/digital-stamp-and-signature-on-invoice/" class="auth-guide-chip">طراحی فاکتور با مهر و امضا</a>
-            <a href="/blog/sample-proforma-invoice-goods-services/" class="auth-guide-chip">دانلود نمونه پیش‌فاکتور فروش کالا</a>
-          </div>
-        </section>
       </div>
     `;
   }
@@ -1739,7 +1764,7 @@
             <div class="field"><label>شماره همراه</label><input class="input" name="mobile" value="${esc(s.mobile)}" /></div>
             <div class="field"><label>کد اقتصادی</label><input class="input" name="economicCode" value="${esc(s.economicCode)}" /></div>
             <div class="field"><label>شناسه ملی</label><input class="input" name="nationalId" value="${esc(s.nationalId)}" /></div>
-            <div class="field"><label>مالیات پیش‌فرض (٪)</label><input class="input" name="defaultTaxPercent" type="number" step="0.5" value="${esc(s.defaultTaxPercent)}" /></div>
+            <div class="field"><label>مالیات پیش‌فرض (٪)</label><input class="input" name="defaultTaxPercent" type="number" min="0" max="100" step="0.5" value="${esc(resolveStoreDefaultTax(s))}" /></div>
             <div class="field"><label>اعتبار پیش‌فرض (روز)</label><input class="input" name="defaultValidityDays" type="number" value="${esc(s.defaultValidityDays)}" /></div>
           </div>
           <div class="field"><label>نشانی کامل</label><input class="input" name="address" value="${esc(s.address)}" /></div>
@@ -1851,10 +1876,6 @@
           <div>
             <h1 class="page-title">ساخت پیش‌فاکتور یا فاکتور جدید</h1>
             <p class="page-sub">شماره سند: ${esc(d.documentNumber)} • تاریخ: ${formatShamsi(d.issueDate, true)}</p>
-          </div>
-          <div style="display:flex;gap:8px;">
-            <button class="btn btn-outline" data-action="preview-draft">پیش‌نمایش سند</button>
-            <button class="btn btn-outline" data-nav="dashboard">انصراف</button>
           </div>
         </div>
 
@@ -1985,7 +2006,7 @@
         <div class="card stack">
           <div class="grid-4">
             <div class="field"><label>تخفیف کل (تومان)</label><input class="input money-input" id="draft-discount" type="text" inputmode="numeric" placeholder="0" value="${esc(formatMoneyInput(d.invoiceDiscount || ""))}" /></div>
-            <div class="field"><label>مالیات (٪)</label><input class="input" id="draft-tax" type="number" step="0.5" value="${esc(d.taxPercent)}" /></div>
+            <div class="field"><label>مالیات (٪)</label><input class="input" id="draft-tax" type="number" min="0" max="100" step="0.5" placeholder="0" value="${esc(d.taxPercent)}" /></div>
             <div class="field"><label>هزینه جانبی (تومان)</label><input class="input money-input" id="draft-fee" type="text" inputmode="numeric" placeholder="0" value="${esc(formatMoneyInput(d.extraFee || ""))}" /></div>
             <div class="field">
               <div class="row-between">
@@ -2017,16 +2038,22 @@
 
         <div class="card" style="background:var(--blue-soft);border-color:#bfdbfe;">
           <div class="row-between"><span>جمع اقلام:</span><strong id="draft-sub-total">${formatToman(totals.subAfterLine)}</strong></div>
-          <div class="row-between"><span>مالیات (${toFaDigits(d.taxPercent)}٪):</span><strong id="draft-tax-total">${formatToman(totals.taxAmount)}</strong></div>
+          <div class="row-between"><span id="draft-tax-label">مالیات (${toFaDigits(d.taxPercent)}٪):</span><strong id="draft-tax-total">${formatToman(totals.taxAmount)}</strong></div>
           <div class="row-between" style="font-size:1.05rem;color:var(--navy);margin-top:6px;">
             <strong>مبلغ نهایی قابل پرداخت:</strong>
             <strong id="draft-grand-total">${formatToman(totals.grandTotal)}</strong>
           </div>
         </div>
 
-        <div class="grid-2">
-          <button type="button" class="btn btn-outline btn-lg" data-save-doc="draft">ذخیره به عنوان پیش‌نویس</button>
-          <button type="button" class="btn btn-primary btn-lg" data-save-doc="final">نهایی‌سازی و ثبت سند</button>
+        <div class="create-quote-actions stack">
+          <div class="grid-2">
+            <button type="button" class="btn btn-outline btn-lg" data-save-doc="draft">ذخیره به عنوان پیش‌نویس</button>
+            <button type="button" class="btn btn-primary btn-lg" data-save-doc="final">نهایی‌سازی و ثبت سند</button>
+          </div>
+          <div class="grid-2">
+            <button type="button" class="btn btn-navy btn-lg" data-action="preview-draft">پیش‌نمایش سند</button>
+            <button type="button" class="btn btn-outline btn-lg" data-nav="dashboard">انصراف</button>
+          </div>
         </div>
       </div>
     `;
@@ -2141,7 +2168,7 @@
         { id: "s1", title: "کالا / خدمت شماره ۱", unit: "عدد", quantity: 1, unitPrice: 1000000, lineDiscount: 0 }
       ],
       invoiceDiscount: 0,
-      taxPercent: state.store.defaultTaxPercent ?? 9,
+      taxPercent: resolveStoreDefaultTax(state.store),
       extraFee: 0,
       notes: state.store.defaultNotes || "",
       includeLogo: true,
@@ -2564,15 +2591,17 @@
       const tpl = TEMPLATES.find((t) => t.id === d.templateId) || TEMPLATES[0];
       return `
         <div class="modal-backdrop">
-          <div class="modal-box stack">
-            <div class="row-between no-print">
+          <div class="modal-box modal-preview">
+            <div class="modal-preview-header row-between no-print">
               <h3>پیش‌نمایش سند</h3>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="btn btn-navy" data-action="print-draft-doc">خروجی PDF / چاپ</button>
-                <button class="btn btn-outline" data-action="close-modal">بستن</button>
+              <div class="modal-preview-actions">
+                <button type="button" class="btn btn-navy" data-action="print-draft-doc">خروجی PDF / چاپ</button>
+                <button type="button" class="btn btn-outline" data-action="close-modal">بستن</button>
               </div>
             </div>
-            ${renderDocumentSheetHtml({ ...d, customer }, tpl, false)}
+            <div class="modal-preview-body">
+              ${renderDocumentSheetHtml({ ...d, customer }, tpl, false)}
+            </div>
           </div>
         </div>
       `;
@@ -2673,13 +2702,43 @@
     return "";
   }
 
+  function ensureAuthVideoLayer(show) {
+    const existing = document.getElementById("auth-video-backdrop");
+    if (!show) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (!existing) {
+      const layer = document.createElement("div");
+      layer.id = "auth-video-backdrop";
+      layer.className = "auth-video-backdrop";
+      layer.setAttribute("aria-hidden", "true");
+      layer.innerHTML = `
+        <video class="auth-bg-video" autoplay loop muted playsinline preload="auto">
+          <source src="./assets/motionsites-background.mp4" type="video/mp4" />
+        </video>
+        <div class="auth-bg-scrim"></div>
+      `;
+      document.body.prepend(layer);
+      const vid = layer.querySelector("video");
+      if (vid && typeof vid.play === "function") {
+        vid.muted = true;
+        vid.play().catch(() => {});
+      }
+    }
+  }
+
   function render() {
     const root = document.getElementById("app");
     if (!state || !state.session) {
+      document.body.classList.remove("modal-open");
+      ensureAuthVideoLayer(true);
       root.innerHTML = renderAuth() + (ui.toast ? `<div class="toast no-print">${esc(ui.toast)}</div>` : "");
       bindEvents();
       return;
     }
+    ensureAuthVideoLayer(false);
+    document.body.classList.toggle("modal-open", Boolean(ui.modal));
 
     if (state.session?.isAdmin) {
       if (state.identity !== ADMIN_IDENTITY) {
@@ -2887,6 +2946,17 @@
       el.addEventListener("click", () => {
         ui.authRegisterMode = el.getAttribute("data-mode") === "register";
         render();
+      });
+    });
+
+    document.querySelectorAll("[data-action='toggle-auth-pwd']").forEach((el) => {
+      el.addEventListener("click", () => {
+        const targetId = el.getAttribute("data-target");
+        const inp = targetId ? document.getElementById(targetId) : null;
+        if (!inp) return;
+        const nextType = inp.type === "password" ? "text" : "password";
+        inp.type = nextType;
+        el.textContent = nextType === "text" ? "مخفی" : "نمایش";
       });
     });
 
@@ -3245,7 +3315,8 @@
       state.store.mobile = String(fd.get("mobile") || "").trim();
       state.store.economicCode = String(fd.get("economicCode") || "").trim();
       state.store.nationalId = String(fd.get("nationalId") || "").trim();
-      state.store.defaultTaxPercent = Number(fd.get("defaultTaxPercent") ?? 9);
+      state.store.defaultTaxPercent = Math.min(100, Math.max(0, Number(toEnDigits(fd.get("defaultTaxPercent") ?? "0")) || 0));
+      state.store.taxCustomized = true;
       state.store.defaultValidityDays = Number(fd.get("defaultValidityDays") || 7);
       state.store.address = String(fd.get("address") || "").trim();
       state.store.defaultNotes = String(fd.get("defaultNotes") || "").trim();
@@ -3447,9 +3518,11 @@
       if (!ui.draft) return;
       const totals = calcTotals(ui.draft);
       const subEl = document.getElementById("draft-sub-total");
+      const taxLabelEl = document.getElementById("draft-tax-label");
       const taxEl = document.getElementById("draft-tax-total");
       const grandEl = document.getElementById("draft-grand-total");
       if (subEl) subEl.textContent = formatToman(totals.subAfterLine);
+      if (taxLabelEl) taxLabelEl.textContent = `مالیات (${toFaDigits(ui.draft.taxPercent)}٪):`;
       if (taxEl) taxEl.textContent = formatToman(totals.taxAmount);
       if (grandEl) grandEl.textContent = formatToman(totals.grandTotal);
     };
@@ -3545,7 +3618,18 @@
       ui.draft.invoiceDiscount = numVal;
       refreshDraftTotalsDom();
     });
-    document.getElementById("draft-tax")?.addEventListener("change", (e) => { ui.draft.taxPercent = Number(toEnDigits(e.target.value)) || 0; render(); });
+    const draftTaxInput = document.getElementById("draft-tax");
+    const applyDraftTax = (rawValue) => {
+      const cleaned = toEnDigits(rawValue).trim();
+      const num = cleaned === "" ? 0 : Number(cleaned);
+      ui.draft.taxPercent = Number.isFinite(num) ? Math.min(100, Math.max(0, num)) : 0;
+      refreshDraftTotalsDom();
+    };
+    draftTaxInput?.addEventListener("input", (e) => applyDraftTax(e.target.value));
+    draftTaxInput?.addEventListener("change", (e) => {
+      applyDraftTax(e.target.value);
+      e.target.value = String(ui.draft.taxPercent);
+    });
     attachLiveMoneyInput(document.getElementById("draft-fee"), (numVal) => {
       ui.draft.extraFee = numVal;
       refreshDraftTotalsDom();
@@ -4039,6 +4123,14 @@
 
     document.querySelectorAll("[data-action='close-modal']").forEach((el) => {
       el.addEventListener("click", () => { ui.modal = null; render(); });
+    });
+    document.querySelectorAll(".modal-backdrop").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        if (e.target === el) {
+          ui.modal = null;
+          render();
+        }
+      });
     });
 
     setupSignatureCanvas();

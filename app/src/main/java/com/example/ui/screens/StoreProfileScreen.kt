@@ -490,7 +490,7 @@ fun StoreProfileScreen(
 
             Button(
                 onClick = {
-                    val tax = ShamsiDateUtils.toEnglishDigits(taxPercentInput).toDoubleOrNull() ?: 9.0
+                    val tax = ShamsiDateUtils.toEnglishDigits(taxPercentInput).toDoubleOrNull() ?: 0.0
                     val days = ShamsiDateUtils.toEnglishDigits(validityDaysInput).toIntOrNull() ?: 7
                     viewModel.saveStoreProfile(
                         savedStore.copy(

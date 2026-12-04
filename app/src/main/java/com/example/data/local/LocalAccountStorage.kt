@@ -286,7 +286,7 @@ class LocalAccountStorage(context: Context) {
         useBuiltInStamp = o.optBoolean("useBuiltInStamp", false),
         sellerSignatureUri = o.optString("sellerSignatureUri").takeIf { it.isNotBlank() && it != "null" },
         sellerSignatureStrokes = decodeStrokes(o.optJSONArray("sellerSignatureStrokes")),
-        defaultTaxPercent = o.optDouble("defaultTaxPercent", 9.0),
+        defaultTaxPercent = o.optDouble("defaultTaxPercent", 0.0),
         defaultValidityDays = o.optInt("defaultValidityDays", 7),
         defaultNotes = o.optString("defaultNotes", "")
     )
@@ -407,7 +407,7 @@ class LocalAccountStorage(context: Context) {
             validityDays = o.optInt("validityDays", 7),
             items = items,
             invoiceDiscount = o.optLong("invoiceDiscount", 0L),
-            taxPercent = o.optDouble("taxPercent", 9.0),
+            taxPercent = o.optDouble("taxPercent", 0.0),
             extraFee = o.optLong("extraFee", 0L),
             notes = o.optString("notes", ""),
             templateId = o.optString("templateId", "tpl_formal"),

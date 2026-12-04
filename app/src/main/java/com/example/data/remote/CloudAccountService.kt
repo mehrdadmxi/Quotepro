@@ -342,7 +342,7 @@ class CloudAccountService(
             useBuiltInStamp = storeObj.optBoolean("useBuiltInStamp", false),
             sellerSignatureUri = sellerSigUri,
             sellerSignatureStrokes = decodeStrokes(storeObj.optJSONArray("sellerSignatureStrokes")),
-            defaultTaxPercent = storeObj.optDouble("defaultTaxPercent", 9.0),
+            defaultTaxPercent = storeObj.optDouble("defaultTaxPercent", 0.0),
             defaultValidityDays = storeObj.optInt("defaultValidityDays", 7),
             defaultNotes = storeObj.optString("defaultNotes", "")
         )
@@ -569,7 +569,7 @@ class CloudAccountService(
             validityDays = o.optInt("validityDays", 7),
             items = items,
             invoiceDiscount = o.optLong("invoiceDiscount", 0L),
-            taxPercent = o.optDouble("taxPercent", 9.0),
+            taxPercent = o.optDouble("taxPercent", 0.0),
             extraFee = o.optLong("extraFee", 0L),
             notes = o.optString("notes", ""),
             templateId = o.optString("templateId", "tpl_formal").ifBlank { "tpl_formal" },

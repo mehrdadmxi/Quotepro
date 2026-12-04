@@ -49,7 +49,7 @@ data class CreateQuoteDraft(
     val validityDays: Int = 7,
     val items: List<DocumentLineItem> = emptyList(),
     val invoiceDiscountInput: String = "",
-    val taxPercentInput: String = "9",
+    val taxPercentInput: String = "0",
     val extraFeeInput: String = "",
     val notes: String = "",
     val selectedTemplateId: String = "tpl_formal",

@@ -336,7 +336,7 @@ function createWorkspaceRecord({ userId, fullName, storeName, guildName, phoneOr
       stampDataUrl: "",
       useBuiltInStamp: false,
       sellerSignatureDataUrl: "",
-      defaultTaxPercent: 9,
+      defaultTaxPercent: 0,
       defaultValidityDays: 7,
       defaultNotes: ""
     },
