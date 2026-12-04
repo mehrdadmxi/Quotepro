@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuotePro – نمونه فاکتورها</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f4f7ff}
+/* ================= QuotePro invoice samples ================= */
+#qp-samples{font-family:'Vazirmatn',Tahoma,sans-serif;direction:rtl;max-width:900px;margin:0 auto;padding:28px 12px 40px;color:#0b1b4a}
+#qp-samples *{box-sizing:border-box;margin:0}
+#qp-samples h2{text-align:center;font-size:clamp(20px,3vw,28px);font-weight:800}
+#qp-samples .sub{text-align:center;color:#6b7799;margin:6px 0 20px;font-size:14px}
+#qp-samples .tabs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:20px}
+#qp-samples .tab{font:inherit;display:flex;gap:10px;align-items:center;text-align:right;cursor:pointer;background:#fff;border:1px solid #dbe3f5;border-radius:14px;padding:9px 14px;color:#0b1b4a;transition:.25s}
+#qp-samples .tab i{width:14px;height:14px;border-radius:50%;flex:none}
+#qp-samples .tab b{display:block;font-size:13px}
+#qp-samples .tab small{display:block;color:#6b7799;font-size:11px}
+#qp-samples .tab:hover{transform:translateY(-2px)}
+#qp-samples .tab[aria-selected=true]{border-color:#1d4ed8;box-shadow:0 0 0 3px rgba(29,78,216,.16)}
+#qp-samples .tab:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+#qp-samples .sheet{container-type:inline-size;max-width:820px;margin:0 auto}
+#qp-samples .progress{height:3px;max-width:820px;margin:16px auto 0;background:#dbe3f5;border-radius:3px;overflow:hidden}
+#qp-samples .progress i{display:block;height:100%;width:0;background:#1d4ed8}
+#qp-samples .progress.run i{animation:qpbar 7s linear forwards}
+@keyframes qpbar{to{width:100%}}
+
+#qp-samples .paper{font-size:calc(100cqw/52);position:relative;background:var(--paper,#fff);color:var(--ink);border-radius:1em;overflow:hidden;box-shadow:0 2.4em 5em rgba(20,50,150,.18);line-height:1.5}
+#qp-samples .paper.in{animation:qpswap .6s cubic-bezier(.2,.8,.2,1)}
+@keyframes qpswap{from{opacity:0;transform:translateY(16px) rotate(.6deg)}}
+#qp-samples .top{display:contents}
+#qp-samples .brand{display:flex;gap:1em;align-items:center}
+#qp-samples .lg{width:3.8em;height:3.8em;border-radius:.9em;background:#eaf6ff;color:var(--ink);display:grid;place-items:center;font-weight:800;font-size:1.1em;flex:none}
+#qp-samples .brand b{display:block;font-size:1.5em;line-height:1.3}
+#qp-samples .brand small{display:block;opacity:.8;font-size:.9em}
+#qp-samples .meta{text-align:left;line-height:1.9}
+#qp-samples .tag{display:inline-block;background:var(--acc);color:#082b38;border-radius:.4em;padding:.1em .8em;font-weight:600;margin-bottom:.4em}
+#qp-samples .hd{display:flex;justify-content:space-between;align-items:center}
+#qp-samples .parties{display:grid;grid-template-columns:1fr 1fr;gap:1em}
+#qp-samples .box{border:1px solid var(--line);border-radius:.8em;overflow:hidden;font-size:.95em}
+#qp-samples .box h4{padding:.7em 1em;background:var(--soft);font-size:.95em}
+#qp-samples .box p{padding:.9em 1em;line-height:2;font-size:.95em}
+#qp-samples .box b{display:block;font-size:1.05em}
+#qp-samples table{width:100%;border-collapse:collapse;font-size:.95em}
+#qp-samples th,#qp-samples td{padding:.75em .6em;text-align:center}
+#qp-samples th:nth-child(2),#qp-samples td:nth-child(2){text-align:right}
+#qp-samples td:last-child{font-weight:800}
+#qp-samples .tot{margin-top:1em;padding:1.1em 1.4em;display:grid;gap:.4em}
+#qp-samples .tot div{display:flex;justify-content:space-between}
+#qp-samples .tot .g{margin-top:.5em;padding-top:.7em;font-size:1.25em;font-weight:800}
+#qp-samples .sig{display:grid;grid-template-columns:1fr 1fr;gap:1em;margin-top:1em}
+#qp-samples .sg{border:1px solid var(--line);border-radius:.8em;height:9em;padding:.8em;text-align:center;position:relative;font-size:.9em}
+#qp-samples .sg b{display:block}
+#qp-samples .sg em{position:absolute;bottom:.7em;left:0;right:0;font-style:normal;opacity:.7}
+#qp-samples .sg .ph{position:absolute;top:50%;left:0;right:0;opacity:.35}
+#qp-samples .st{position:absolute;width:6.4em;height:6.4em;right:22%;top:1.8em;color:var(--seal);transform:rotate(-12deg);opacity:.9}
+#qp-samples .sn{position:absolute;width:6em;height:2.6em;right:48%;top:3.5em;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#qp-samples .note{margin-top:1em;font-size:.8em;opacity:.65;text-align:center}
+
+/* v1 – classic dark header */
+#qp-samples .v1{border:.25em solid var(--acc)}
+#qp-samples .v1 .hd{background:var(--head);color:#fff;padding:1.6em 1.8em}
+#qp-samples .v1 .parties{padding:1.2em 1.4em 0}
+#qp-samples .v1 .main{padding:1.2em 1.4em 1.4em}
+#qp-samples .v1 .box h4{color:var(--ink)}
+#qp-samples .v1 table{border:1px solid var(--line);border-radius:.8em;overflow:hidden;border-collapse:separate;border-spacing:0}
+#qp-samples .v1 thead th{background:var(--head);color:var(--acc)}
+#qp-samples .v1 td{border-top:1px solid var(--line)}
+#qp-samples .v1 .tot{background:var(--head);color:#fff;border-radius:.9em}
+#qp-samples .v1 .g{color:var(--acc);border-top:1px solid rgba(255,255,255,.25)}
+
+/* v2 – minimal light */
+#qp-samples .v2{padding:2em 2.2em}
+#qp-samples .v2 .hd{padding-bottom:1.2em;border-bottom:.15em solid var(--ink)}
+#qp-samples .v2 .lg{background:var(--acc);color:#fff}
+#qp-samples .v2 .meta{text-align:left}
+#qp-samples .v2 .tag{background:none;color:var(--acc);font-size:1.9em;font-weight:800;padding:0;display:block;line-height:1.4}
+#qp-samples .v2 .parties{margin:1.4em 0}
+#qp-samples .v2 .box{border:0;border-radius:.6em;background:var(--soft);border-inline-start:.3em solid var(--acc)}
+#qp-samples .v2 .box h4{background:none;color:var(--acc);padding-bottom:0}
+#qp-samples .v2 thead th{color:var(--acc);border-bottom:.15em solid var(--acc)}
+#qp-samples .v2 td{border-bottom:1px solid var(--line)}
+#qp-samples .v2 .tot{width:56%;margin-inline-start:auto;background:var(--soft);border-radius:1em}
+#qp-samples .v2 .g{background:var(--acc);color:#fff;padding:.7em .9em;border-radius:.7em}
+
+/* v3 – formal sidebar */
+#qp-samples .v3{display:grid;grid-template-columns:32% 1fr}
+#qp-samples .v3 .top{display:flex;flex-direction:column;gap:1.4em;background:var(--head);color:#fff;padding:1.7em 1.3em}
+#qp-samples .v3 .hd{display:block}
+#qp-samples .v3 .brand{flex-direction:column;align-items:flex-start}
+#qp-samples .v3 .meta{text-align:right;margin-top:1.2em;padding-top:1em;border-top:1px solid rgba(255,255,255,.3)}
+#qp-samples .v3 .tag{background:#fff;color:var(--ink)}
+#qp-samples .v3 .parties{grid-template-columns:1fr}
+#qp-samples .v3 .box{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.28)}
+#qp-samples .v3 .box h4{background:rgba(255,255,255,.16)}
+#qp-samples .v3 .main{padding:1.7em 1.5em}
+#qp-samples .v3 thead th{border-bottom:.15em solid var(--acc)}
+#qp-samples .v3 tbody tr:nth-child(even){background:var(--soft)}
+#qp-samples .v3 .tot{background:var(--soft);border-radius:.9em}
+#qp-samples .v3 .g{color:var(--seal);border-top:1px solid var(--line)}
+#qp-samples .v3 .st{right:14%}#qp-samples .v3 .sn{right:44%}
+
+/* v4 – black & gold */
+#qp-samples .v4{padding:1.4em}
+#qp-samples .v4::before{content:"";position:absolute;inset:.7em;border:.28em double var(--acc);border-radius:.7em;pointer-events:none}
+#qp-samples .v4 .hd{flex-direction:column;text-align:center;gap:1em;padding:1.3em 1.2em .5em}
+#qp-samples .v4 .brand{flex-direction:column}
+#qp-samples .v4 .lg{background:var(--acc);color:#17171c;border-radius:50%}
+#qp-samples .v4 .meta{text-align:center;display:flex;gap:1.4em;justify-content:center;flex-wrap:wrap;align-items:center}
+#qp-samples .v4 .tag{background:none;border:1px solid var(--acc);color:var(--acc);border-radius:99px;padding:.1em 1.4em;margin:0}
+#qp-samples .v4 .parties{padding:.8em 1.2em}
+#qp-samples .v4 .box h4{background:none;color:var(--acc);border-bottom:1px solid var(--line)}
+#qp-samples .v4 .box{background:var(--soft)}
+#qp-samples .v4 .main{padding:0 1.2em 1.2em}
+#qp-samples .v4 thead th{color:var(--acc);border-bottom:1px solid var(--acc)}
+#qp-samples .v4 td{border-bottom:1px solid var(--line)}
+#qp-samples .v4 .tot{border:1px solid var(--acc);border-radius:.8em}
+#qp-samples .v4 .g{color:var(--acc);border-top:1px solid var(--line)}
+
+@media (prefers-reduced-motion:reduce){#qp-samples *{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ================= QuotePro samples: از اینجا ================= -->
+<section id="qp-samples">
+  <h2>نمونه فاکتورهای ساخته‌شده با QuotePro</h2>
+  <p class="sub">یک قالب را انتخاب کنید و ببینید فاکتور شما چه شکلی می‌شود</p>
+  <div class="tabs" role="tablist" id="qp-tabs"></div>
+  <div class="sheet"><div class="paper" id="qp-paper"></div></div>
+  <div class="progress" id="qp-prog"><i></i></div>
+</section>
+
+<script>
+(function(){
+  var fa=function(s){return String(s).replace(/\d/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'[d]})};
+  var m=function(n){return fa(Math.round(n).toLocaleString('en-US')).replace(/,/g,'٬')};
+  var T=[
+   {v:'v1',tab:'کلاسیک تیره',ind:'خدمات و نرم‌افزار',lg:'پ',type:'پیش‌فاکتور',no:'QP-1405-1001',
+    theme:'--head:linear-gradient(135deg,#0b3a4a,#0f5568);--acc:#38bdf8;--soft:#d4effd;--ink:#0f2a35;--line:#cfe0e8;--seal:#0b6b8a',
+    seller:'استودیو پیکسل',field:'صنف: طراحی و توسعه نرم‌افزار',tel:'۰۹۱۲۱۲۳۴۵۶۷',addr:'تهران، خیابان ولیعصر',
+    buyer:'شرکت آرمان تجارت',valid:'۱۴۰۵/۰۹/۲۰',btel:'۰۲۱۸۸۱۲۳۴۵۶',signer:'مهرداد محمودخانلی',
+    items:[['طراحی هویت بصری','۱','پروژه',15000000,0],['طراحی رابط کاربری اپلیکیشن','۱','پروژه',28000000,2000000],['پشتیبانی ماهانه','۳','ماه',4000000,0]],note:'این پیش‌فاکتور تا تاریخ اعتبار معتبر است.'},
+   {v:'v2',tab:'مینیمال روشن',ind:'فروشگاه و کالا',lg:'د',type:'فاکتور فروش',no:'QP-1405-2037',
+    theme:'--acc:#4f46e5;--soft:#eef0ff;--ink:#1b1b3a;--line:#e3e5f5;--seal:#4f46e5',
+    seller:'دیجی‌پلاس',field:'فروشگاه لوازم دیجیتال',tel:'۰۹۱۲۷۶۵۴۳۲۱',addr:'اصفهان، چهارباغ بالا',
+    buyer:'سارا کریمی',valid:'۱۴۰۵/۰۹/۱۶',btel:'۰۹۳۵۱۱۱۲۲۳۳',signer:'علی رضایی',
+    items:[['لپ‌تاپ ایسوس ویوبوک','۱','عدد',42500000,0],['ماوس بی‌سیم','۲','عدد',850000,0],['کیف ضدضربه لپ‌تاپ','۱','عدد',1200000,100000]],note:'ضمانت اصالت و سلامت فیزیکی کالا'},
+   {v:'v3',tab:'رسمی سبز',ind:'پیمانکاری و پروژه',lg:'ب',type:'فاکتور رسمی',no:'QP-1405-3012',
+    theme:'--head:linear-gradient(180deg,#0f6b4f,#0a4a37);--acc:#10b981;--soft:#e4f6ee;--ink:#10261f;--line:#d3e7dd;--seal:#0f6b4f',
+    seller:'ساختمان‌سازان بنیاد',field:'پیمانکاری ساختمانی',tel:'۰۹۱۱۲۲۲۳۳۴۴',addr:'مشهد، بلوار وکیل‌آباد',
+    buyer:'آقای حسین نوری',valid:'۱۴۰۵/۰۹/۲۵',btel:'۰۹۱۵۵۵۵۶۶۷۷',signer:'رضا بنیادی',
+    items:[['اجرای کاشی‌کاری','۱۲۰','متر',650000,0],['سیم‌کشی و برق‌کشی','۱','پروژه',18000000,0],['رنگ‌آمیزی داخلی','۳۰۰','متر',180000,1000000]],note:'پرداخت: ۵۰٪ پیش‌پرداخت، ۵۰٪ هنگام تحویل'},
+   {v:'v4',tab:'مشکی و طلایی',ind:'مجالس و کترینگ',lg:'ن',type:'پیش‌فاکتور',no:'QP-1405-4008',
+    theme:'--paper:#17171c;--head:#17171c;--acc:#d4a84b;--soft:#22222a;--ink:#f3ead2;--line:#4a4333;--seal:#d4a84b',
+    seller:'کترینگ نگین',field:'پذیرایی مجالس و مراسم',tel:'۰۹۱۲۳۴۵۶۷۸۹',addr:'تهران، سعادت‌آباد',
+    buyer:'خانم مریم احمدی',valid:'۱۴۰۵/۰۹/۲۸',btel:'۰۹۱۹۸۷۶۵۴۳۲',signer:'نگین فرهادی',
+    items:[['شام مجلسی','۸۰','نفر',950000,3000000],['دسر و پذیرایی','۸۰','نفر',180000,0],['تزئینات میز','۱۰','عدد',1500000,0]],note:'با سپاس از اعتماد شما'}
+  ];
+  var stamp=function(n){return '<svg class="st" viewBox="0 0 100 100" fill="none" stroke="currentColor"><circle cx="50" cy="50" r="46" stroke-width="3"/><circle cx="50" cy="50" r="39" stroke-width="1.2"/><path d="M32 52l12 11 24-27" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><text x="50" y="26" style="font-size:9px" fill="currentColor" stroke="none" text-anchor="middle" font-weight="800">'+n+'</text><text x="50" y="86" style="font-size:8px" fill="currentColor" stroke="none" text-anchor="middle">QuotePro</text></svg>'};
+  var sign='<svg class="sn" viewBox="0 0 70 30"><path d="M3 22c6-16 10-20 12-16s-8 18-2 17 9-13 14-12-4 11 1 11 8-8 12-9c3 0 0 7 4 6s6-5 9-6"/></svg>';
+  function html(t){
+    var sub=0,disc=0,rows=t.items.map(function(r,i){var g=r[1].replace(/[۰-۹]/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)})*1,l=g*r[3];sub+=l;disc+=r[4];
+      return '<tr><td>'+fa(i+1)+'</td><td>'+r[0]+'</td><td>'+r[1]+' '+r[2]+'</td><td>'+m(r[3])+'</td><td>'+(r[4]?m(r[4]):'۰')+'</td><td>'+m(l-r[4])+'</td></tr>'}).join('');
+    var net=sub-disc,tax=net*.09;
+    return '<div class="top"><header class="hd"><div class="brand"><div class="lg">'+t.lg+'</div><div><b>'+t.seller+'</b><small>'+t.field+'</small><small>همراه: '+t.tel+'</small></div></div>'+
+      '<div class="meta"><span class="tag">'+t.type+'</span><br><b>شماره: '+t.no+'</b><br>تاریخ: ۱۴۰۵/۰۹/۱۳</div></header>'+
+      '<section class="parties"><div class="box"><h4>مشخصات فروشنده</h4><p><b>'+t.seller+'</b>'+t.addr+'</p></div>'+
+      '<div class="box"><h4>مشخصات خریدار</h4><p><b>'+t.buyer+'</b>اعتبار تا: '+t.valid+'<br>تماس: '+t.btel+'</p></div></section></div>'+
+      '<div class="main"><table><thead><tr><th>ردیف</th><th>شرح کالا / خدمت</th><th>تعداد</th><th>فی (تومان)</th><th>تخفیف</th><th>جمع کل</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+      '<div class="tot"><div><span>جمع اقلام:</span><span>'+m(sub)+' تومان</span></div>'+(disc?'<div><span>تخفیف:</span><span>'+m(disc)+' تومان</span></div>':'')+
+      '<div><span>مالیات و عوارض (۹٪):</span><span>'+m(tax)+' تومان</span></div><div class="g"><span>مبلغ نهایی قابل پرداخت:</span><span>'+m(net+tax)+' تومان</span></div></div>'+
+      '<div class="sig"><div class="sg"><b>مهر و امضای فروشنده</b>'+stamp(t.seller)+sign+'<em>'+t.seller+'</em></div>'+
+      '<div class="sg"><b>مهر و امضای خریدار</b><span class="ph">محل مهر و امضای خریدار</span><em>'+t.buyer+'</em></div></div>'+
+      '<p class="note">'+t.note+'</p></div>';
+  }
+  var paper=document.getElementById('qp-paper'),tabs=document.getElementById('qp-tabs'),prog=document.getElementById('qp-prog'),cur=0,timer,auto=true;
+  var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  T.forEach(function(t,i){
+    var b=document.createElement('button');b.className='tab';b.setAttribute('role','tab');
+    b.innerHTML='<i style="background:'+(t.theme.match(/--acc:(#[0-9a-f]+)/)[1])+'"></i><span><b>'+t.tab+'</b><small>'+t.ind+'</small></span>';
+    b.onclick=function(){auto=false;show(i)};tabs.appendChild(b);
+  });
+  function show(i){
+    cur=i;var t=T[i];
+    paper.className='paper '+t.v;paper.setAttribute('style',t.theme);paper.innerHTML=html(t);
+    void paper.offsetWidth;paper.classList.add('in');
+    [].forEach.call(tabs.children,function(b,k){b.setAttribute('aria-selected',k===i)});
+    clearTimeout(timer);prog.classList.remove('run');void prog.offsetWidth;
+    if(auto&&!reduce){prog.classList.add('run');timer=setTimeout(function(){show((cur+1)%T.length)},7000)}
+  }
+  show(0);
+})();
+</script>
+<!-- ================= تا اینجا ================= -->
+</body>
+</html>
