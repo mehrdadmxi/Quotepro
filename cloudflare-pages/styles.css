@@ -1860,6 +1860,68 @@ input[type="file"]::file-selector-button {
   color: #fca5a5;
 }
 
+.auth-cred-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.auth-remember-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.auth-remember-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+
+.auth-cred-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.auth-mini-btn {
+  border: 1px solid rgba(147, 197, 253, 0.45);
+  background: rgba(37, 99, 235, 0.28);
+  color: #eff6ff;
+  border-radius: 8px;
+  padding: 4px 10px;
+  min-height: 30px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.auth-mini-btn:hover {
+  background: rgba(37, 99, 235, 0.48);
+}
+
+.auth-mini-btn.is-danger {
+  border-color: rgba(254, 202, 202, 0.45);
+  background: rgba(220, 38, 38, 0.26);
+  color: #fee2e2;
+}
+
+.auth-mini-btn.is-danger:hover {
+  background: rgba(220, 38, 38, 0.42);
+}
+
 .auth-submit-btn {
   background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
   color: #ffffff;

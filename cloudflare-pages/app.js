@@ -10,6 +10,8 @@
   const ACTIVE_USER_KEY = "quotepro_active_user_v2";
   const AUTH_TOKEN_KEY = "quotepro_auth_token_v2";
   const PENDING_PAYMENT_KEY = "quotepro_pending_payment_v2";
+  const SAVED_CRED_KEY = "quotepro_saved_cred_v1";
+  const SAVED_CRED_KEY_MAT = "quotepro_saved_cred_k1";
   const ADMIN_IDENTITY = "mehrdadmxi";
   const ADMIN_PASSWORD_HASH = "602e5691a815434ab897732898b68507d1ad0d4a042e44b0de78f2b208307c2a";
   const INACTIVITY_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000;
@@ -153,6 +155,120 @@
       h += (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24);
     }
     return `fnv_${(h >>> 0).toString(16)}`;
+  }
+
+  function hasRememberedAuthCredentials() {
+    try {
+      return Boolean(localStorage.getItem(SAVED_CRED_KEY));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function getSavedCredentialCryptoKey() {
+    if (!window.crypto?.subtle) return null;
+    let rawHex = localStorage.getItem(SAVED_CRED_KEY_MAT);
+    let keyBytes;
+    if (rawHex && /^[0-9a-f]{64}$/i.test(rawHex)) {
+      keyBytes = new Uint8Array(32);
+      for (let i = 0; i < 32; i++) keyBytes[i] = parseInt(rawHex.slice(i * 2, i * 2 + 2), 16);
+    } else {
+      keyBytes = new Uint8Array(32);
+      window.crypto.getRandomValues(keyBytes);
+      rawHex = Array.from(keyBytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(SAVED_CRED_KEY_MAT, rawHex);
+    }
+    return window.crypto.subtle.importKey("raw", keyBytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  }
+
+  async function saveRememberedAuthCredentials(phoneOrEmail, password) {
+    const idVal = String(phoneOrEmail || "").trim();
+    const pwdVal = String(password || "");
+    if (!idVal || !pwdVal) return false;
+    try {
+      const payload = JSON.stringify({ phoneOrEmail: idVal, password: pwdVal, savedAt: Date.now() });
+      const bytes = new TextEncoder().encode(payload);
+      const key = await getSavedCredentialCryptoKey();
+      if (key) {
+        const iv = new Uint8Array(12);
+        window.crypto.getRandomValues(iv);
+        const cipherBuf = await window.crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, bytes);
+        const toB64 = (arr) => btoa(String.fromCharCode(...new Uint8Array(arr)));
+        localStorage.setItem(SAVED_CRED_KEY, JSON.stringify({ v: 2, iv: toB64(iv), ct: toB64(cipherBuf) }));
+        return true;
+      }
+      const b64 = btoa(unescape(encodeURIComponent(payload)));
+      localStorage.setItem(SAVED_CRED_KEY, JSON.stringify({ v: 1, d: b64 }));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function loadRememberedAuthCredentials() {
+    try {
+      const raw = localStorage.getItem(SAVED_CRED_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed?.v === 2 && parsed.iv && parsed.ct) {
+        const key = await getSavedCredentialCryptoKey();
+        if (!key) return null;
+        const fromB64 = (str) => Uint8Array.from(atob(str), (c) => c.charCodeAt(0));
+        const plainBuf = await window.crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: fromB64(parsed.iv) },
+          key,
+          fromB64(parsed.ct)
+        );
+        const obj = JSON.parse(new TextDecoder().decode(plainBuf));
+        if (obj?.phoneOrEmail && obj?.password) return obj;
+        return null;
+      }
+      if (parsed?.v === 1 && parsed.d) {
+        const obj = JSON.parse(decodeURIComponent(escape(atob(parsed.d))));
+        if (obj?.phoneOrEmail && obj?.password) return obj;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function clearRememberedAuthCredentials() {
+    try {
+      localStorage.removeItem(SAVED_CRED_KEY);
+    } catch (_) {}
+  }
+
+  function persistBrowserCredential(phoneOrEmail, password, displayName) {
+    try {
+      if (window.PasswordCredential && navigator.credentials && typeof navigator.credentials.store === "function") {
+        const cred = new window.PasswordCredential({
+          id: String(phoneOrEmail || "").trim(),
+          password: String(password || ""),
+          name: String(displayName || phoneOrEmail || "").trim()
+        });
+        navigator.credentials.store(cred).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  async function finalizeCredentialMemory(remember, phoneOrEmail, password, displayName) {
+    if (remember) {
+      await saveRememberedAuthCredentials(phoneOrEmail, password);
+      persistBrowserCredential(phoneOrEmail, password, displayName);
+    } else {
+      clearRememberedAuthCredentials();
+    }
+  }
+
+  async function hydrateRememberedAuthForm(forceOverwrite = false) {
+    const saved = await loadRememberedAuthCredentials();
+    if (!saved || !ui.authForm) return;
+    if (!forceOverwrite && (ui.authForm.phoneOrEmail || ui.authForm.password)) return;
+    ui.authForm.phoneOrEmail = saved.phoneOrEmail;
+    ui.authForm.password = saved.password;
+    ui.authForm.rememberCredentials = true;
+    if (!state) {
+      render();
+    }
   }
 
   function formatToman(amount, withUnit = true) {
@@ -1071,7 +1187,8 @@
       guildName: "",
       phoneOrEmail: "",
       password: "",
-      confirmPassword: ""
+      confirmPassword: "",
+      rememberCredentials: true
     },
     expiredNotice: initialExpiredNotice,
     cloudAccounts: null,
@@ -1719,6 +1836,7 @@
     const isReg = ui.authRegisterMode;
     const af = ui.authForm || {};
     const passVal = af.password || "";
+    const hasSavedCreds = hasRememberedAuthCredentials();
     return `
       <div class="auth-wrap">
         <div class="auth-stage">
@@ -1746,15 +1864,15 @@
               <button type="button" class="auth-tab-btn ${isReg ? "active" : ""}" data-action="auth-mode" data-mode="register">ثبت‌نام فروشگاه</button>
             </div>
 
-            <form id="auth-form" class="stack">
+            <form id="auth-form" class="stack" method="post" autocomplete="on">
               ${isReg ? `
                 <div class="field">
                   <label>نام و نام خانوادگی مدیر *</label>
-                  <input class="input" name="fullName" value="${esc(af.fullName || "")}" placeholder="نام مدیر یا مسئول فروش" required />
+                  <input class="input" name="fullName" autocomplete="name" value="${esc(af.fullName || "")}" placeholder="نام مدیر یا مسئول فروش" required />
                 </div>
                 <div class="field">
                   <label>نام فروشگاه یا شرکت *</label>
-                  <input class="input" name="storeName" value="${esc(af.storeName || "")}" placeholder="نام کسب‌وکار شما" required />
+                  <input class="input" name="storeName" autocomplete="organization" value="${esc(af.storeName || "")}" placeholder="نام کسب‌وکار شما" required />
                 </div>
                 <div class="field">
                   <label>نام صنف / رسته شغلی *</label>
@@ -1762,13 +1880,13 @@
                 </div>
               ` : ""}
               <div class="field">
-                <label>شماره موبایل یا ایمیل *</label>
-                <input class="input" name="phoneOrEmail" value="${esc(af.phoneOrEmail || "")}" placeholder="۰۹۱۲..." required />
+                <label for="auth-username-input">شماره موبایل یا ایمیل *</label>
+                <input class="input" id="auth-username-input" type="text" name="phoneOrEmail" autocomplete="username" inputmode="email" value="${esc(af.phoneOrEmail || "")}" placeholder="۰۹۱۲..." required />
               </div>
               <div class="field">
-                <label>رمز عبور قوی *</label>
+                <label for="auth-password-input">رمز عبور قوی *</label>
                 <div class="auth-pwd-wrap">
-                  <input class="input" id="auth-password-input" type="password" name="password" value="${esc(passVal)}" placeholder="حداقل ۸ کاراکتر، حروف بزرگ و کوچک، عدد و نماد" required />
+                  <input class="input" id="auth-password-input" type="password" name="password" autocomplete="${isReg ? "new-password" : "current-password"}" value="${esc(passVal)}" placeholder="حداقل ۸ کاراکتر، حروف بزرگ و کوچک، عدد و نماد" required />
                   <button type="button" class="auth-pwd-toggle" data-action="toggle-auth-pwd" data-target="auth-password-input">نمایش</button>
                 </div>
               </div>
@@ -1779,13 +1897,23 @@
               </div>
               ${isReg ? `
                 <div class="field">
-                  <label>تکرار رمز عبور *</label>
+                  <label for="auth-confirm-password-input">تکرار رمز عبور *</label>
                   <div class="auth-pwd-wrap">
-                    <input class="input" id="auth-confirm-password-input" type="password" name="confirmPassword" value="${esc(af.confirmPassword || "")}" placeholder="رمز عبور را مجدداً وارد کنید" required />
+                    <input class="input" id="auth-confirm-password-input" type="password" name="confirmPassword" autocomplete="new-password" value="${esc(af.confirmPassword || "")}" placeholder="رمز عبور را مجدداً وارد کنید" required />
                     <button type="button" class="auth-pwd-toggle" data-action="toggle-auth-pwd" data-target="auth-confirm-password-input">نمایش</button>
                   </div>
                 </div>
               ` : ""}
+              <div class="auth-cred-bar">
+                <label class="auth-remember-label" for="auth-remember-cb">
+                  <input type="checkbox" id="auth-remember-cb" name="rememberCredentials" ${af.rememberCredentials !== false ? "checked" : ""} />
+                  <span>ذخیره شماره تماس / ایمیل و رمز عبور</span>
+                </label>
+                <div class="auth-cred-btns">
+                  <button type="button" class="auth-mini-btn" data-action="save-auth-creds">ذخیره مشخصات</button>
+                  ${hasSavedCreds ? `<button type="button" class="auth-mini-btn is-danger" data-action="clear-auth-creds">حذف ذخیره</button>` : ""}
+                </div>
+              </div>
               <button type="submit" class="btn btn-lg auth-submit-btn" ${ui.authLoading ? "disabled" : ""}>
                 ${ui.authLoading ? "در حال اتصال به سرور..." : (isReg ? "ثبت‌نام و ساخت پروفایل اختصاصی" : "ورود به پنل فروش")}
               </button>
@@ -2101,7 +2229,6 @@
     const customer = resolveDraftCustomer(d);
     const previewDoc = { ...d, customer };
     const totals = calcTotals(previewDoc);
-    const expiry = addShamsiDays(d.issueDate, Number(d.validityDays) || 7);
     const selectedDraftTpl = getTemplateById(d.templateId);
     const unlockedTplCount = TEMPLATES.filter((t) => isTemplateUnlocked(t)).length;
 
@@ -2115,7 +2242,7 @@
         </div>
 
         <div class="card stack">
-          <div class="grid-2">
+          <div class="${state.customers.length > 0 ? "grid-3" : "grid-2"}">
             <div class="field">
               <label>نوع سند</label>
               <select class="select" id="draft-type">
@@ -2136,15 +2263,6 @@
                 </select>
               </div>
             ` : ""}
-            <div class="field">
-              <label>مدت اعتبار (تا ${formatShamsi(expiry)})</label>
-              <div style="display:flex;gap:6px;">
-                <input class="input" id="draft-validity" type="number" min="1" value="${esc(d.validityDays)}" />
-                <button type="button" class="btn btn-outline" data-shift-date="-1">-۱ روز</button>
-                <button type="button" class="btn btn-outline" data-shift-date="0">امروز</button>
-                <button type="button" class="btn btn-outline" data-shift-date="1">+۱ روز</button>
-              </div>
-            </div>
           </div>
 
           <div style="border-top:1px solid var(--border);padding-top:12px;">
@@ -2184,7 +2302,6 @@
                 </select>
               ` : ""}
               <button type="button" class="btn btn-outline" data-action="add-custom-line">+ ردیف خالی</button>
-              <button type="button" class="btn btn-primary" data-action="open-ai-quote" ${ui.aiLoading ? "disabled" : ""}>${ui.aiLoading ? "در حال تولید..." : "تکمیل هوشمند با AI"}</button>
             </div>
           </div>
 
@@ -2290,7 +2407,10 @@
           <div class="row-between">
             <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="draft-logo" ${d.includeLogo ? "checked" : ""} /> درج لوگوی فروشگاه</label>
             <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="draft-stamp" ${d.includeStamp ? "checked" : ""} /> درج مهر فروشگاه</label>
-            <button type="button" class="btn btn-outline" data-action="draft-sig">${d.signatureDataUrl ? "ویرایش امضای مشتری" : "ثبت امضای مشتری"}</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline" data-action="open-seller-sig">${state.store.sellerSignatureDataUrl ? "ویرایش امضای فروشنده" : "ثبت امضای فروشنده"}</button>
+              <button type="button" class="btn btn-outline" data-action="draft-sig">${d.signatureDataUrl ? "ویرایش امضای مشتری" : "ثبت امضای مشتری"}</button>
+            </div>
           </div>
         </div>
 
@@ -3187,10 +3307,10 @@
     });
 
     document.querySelectorAll("#auth-form input").forEach((inp) => {
-      inp.addEventListener("input", (e) => {
+      const syncAuthField = (e) => {
         const name = e.target.name;
         if (name && ui.authForm) {
-          ui.authForm[name] = e.target.value;
+          ui.authForm[name] = e.target.type === "checkbox" ? Boolean(e.target.checked) : e.target.value;
         }
         if (name === "password") {
           const checklistEl = document.getElementById("auth-pwd-checklist");
@@ -3201,7 +3321,37 @@
               : `<div class="page-sub">الزام رمز عبور قوی: حداقل ۸ کاراکتر شامل حروف بزرگ و کوچک انگلیسی، عدد و نماد (مثل @ # $ ! %).</div>`;
           }
         }
-      });
+      };
+      inp.addEventListener("input", syncAuthField);
+      if (inp.type === "checkbox") {
+        inp.addEventListener("change", syncAuthField);
+      }
+    });
+
+    document.querySelector("[data-action='save-auth-creds']")?.addEventListener("click", async () => {
+      const userEl = document.getElementById("auth-username-input");
+      const pwdEl = document.getElementById("auth-password-input");
+      const phoneOrEmail = String(userEl?.value ?? ui.authForm?.phoneOrEmail ?? "").trim();
+      const password = String(pwdEl?.value ?? ui.authForm?.password ?? "");
+      if (!phoneOrEmail) return showToast("ابتدا شماره موبایل یا ایمیل را وارد کنید.");
+      if (!password) return showToast("ابتدا رمز عبور را وارد کنید.");
+      const ok = await saveRememberedAuthCredentials(phoneOrEmail, password);
+      if (ui.authForm) {
+        ui.authForm.phoneOrEmail = phoneOrEmail;
+        ui.authForm.password = password;
+        ui.authForm.rememberCredentials = true;
+      }
+      persistBrowserCredential(phoneOrEmail, password, ui.authForm?.storeName || ui.authForm?.fullName || phoneOrEmail);
+      if (ok) showToast("شماره تماس / ایمیل و رمز عبور در این دستگاه ذخیره شد.");
+      else showToast("امکان ذخیره‌سازی محلی در این مرورگر فعال نیست.");
+    });
+
+    document.querySelector("[data-action='clear-auth-creds']")?.addEventListener("click", () => {
+      clearRememberedAuthCredentials();
+      if (ui.authForm) {
+        ui.authForm.rememberCredentials = false;
+      }
+      showToast("اطلاعات ورود ذخیره‌شده پاک شد.");
     });
 
     document.querySelectorAll("[data-action='auth-mode']").forEach((el) => {
@@ -3229,6 +3379,7 @@
       const phoneOrEmail = String(fd.get("phoneOrEmail") || "").trim();
       const pass = String(fd.get("password") || "");
       const confirmPass = String(fd.get("confirmPassword") || "");
+      const rememberCreds = Boolean(document.getElementById("auth-remember-cb")?.checked);
       const identity = normalizeIdentity(phoneOrEmail);
 
       if (ui.authForm) {
@@ -3238,6 +3389,7 @@
         ui.authForm.phoneOrEmail = phoneOrEmail;
         ui.authForm.password = pass;
         ui.authForm.confirmPassword = confirmPass;
+        ui.authForm.rememberCredentials = rememberCreds;
       }
 
       if (!identity) return showToast("لطفاً شماره موبایل یا ایمیل را وارد کنید.");
@@ -3268,7 +3420,8 @@
           guildName: "",
           phoneOrEmail: "",
           password: "",
-          confirmPassword: ""
+          confirmPassword: "",
+          rememberCredentials: rememberCreds
         };
       };
 
@@ -3287,6 +3440,12 @@
 
         ui.authLoading = false;
         if (res.ok && res.data?.workspace && res.data?.token) {
+          await finalizeCredentialMemory(
+            rememberCreds,
+            phoneOrEmail,
+            pass,
+            res.data.workspace.store?.storeName || res.data.workspace.session?.fullName || phoneOrEmail
+          );
           localStorage.setItem(AUTH_TOKEN_KEY, res.data.token);
           state = res.data.workspace;
           clearAuthFormState();
@@ -3347,6 +3506,12 @@
                   documents: localAcc.documents || []
                 };
                 const syncRes = await callAuthApi("sync_save", { workspace: migratedWs }, migRes.data.token).catch(() => null);
+                await finalizeCredentialMemory(
+                  rememberCreds,
+                  phoneOrEmail,
+                  pass,
+                  localAcc.store?.storeName || localAcc.session?.fullName || phoneOrEmail
+                );
                 localStorage.setItem(AUTH_TOKEN_KEY, migRes.data.token);
                 state = (syncRes?.ok && syncRes?.data?.workspace) ? syncRes.data.workspace : migratedWs;
                 clearAuthFormState();
@@ -3401,6 +3566,7 @@
           isAdmin: false,
           plan: "FREE"
         });
+        await finalizeCredentialMemory(rememberCreds, phoneOrEmail, pass, storeName || fullName || phoneOrEmail);
         state = newWorkspace;
         clearAuthFormState();
         saveState(true);
@@ -3438,6 +3604,7 @@
             adminWorkspace.session.isAdmin = true;
             adminWorkspace.passwordHash = ADMIN_PASSWORD_HASH;
           }
+          await finalizeCredentialMemory(rememberCreds, phoneOrEmail, pass, "مدیریت QuotePro");
           state = adminWorkspace;
           clearAuthFormState();
           saveState(true);
@@ -3463,6 +3630,12 @@
           return showToast("رمز عبور نادرست است.");
         }
         if (existing.session) existing.session.isAdmin = false;
+        await finalizeCredentialMemory(
+          rememberCreds,
+          phoneOrEmail,
+          pass,
+          existing.store?.storeName || existing.session?.fullName || phoneOrEmail
+        );
         state = existing;
         clearAuthFormState();
         saveState(true);
@@ -3490,6 +3663,7 @@
       ui.selectedDocId = null;
       ui.modal = null;
       render();
+      hydrateRememberedAuthForm(true);
     });
 
     document.querySelectorAll("[data-action='new-quote']").forEach((el) => {
@@ -3739,14 +3913,6 @@
     });
     document.getElementById("draft-customer-address")?.addEventListener("input", (e) => {
       ui.draft.customerAddress = e.target.value;
-    });
-    document.getElementById("draft-validity")?.addEventListener("input", (e) => { ui.draft.validityDays = Number(e.target.value) || 1; render(); });
-    document.querySelectorAll("[data-shift-date]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const delta = Number(el.getAttribute("data-shift-date"));
-        ui.draft.issueDate = delta === 0 ? shamsiOffset(0) : addShamsiDays(ui.draft.issueDate, delta);
-        render();
-      });
     });
     document.getElementById("quick-add-catalog")?.addEventListener("change", (e) => {
       const cat = state.catalog.find((x) => x.id === e.target.value);
@@ -4481,6 +4647,9 @@
   });
 
   render();
+  if (!state) {
+    hydrateRememberedAuthForm(false);
+  }
   if (initialPlanExpiredToast && state) {
     showToast(initialPlanExpiredToast);
   }
