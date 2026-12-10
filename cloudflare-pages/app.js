@@ -526,13 +526,13 @@
         let rem = d;
         for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
         const fbits = ((d << 10) | rem) ^ 0x5412;
-        for (let i = 0; i <= 5; i++) modules[8][i] = (fbits >>> i) & 1;
-        modules[8][7] = (fbits >>> 6) & 1;
+        for (let i = 0; i <= 5; i++) modules[i][8] = (fbits >>> i) & 1;
+        modules[7][8] = (fbits >>> 6) & 1;
         modules[8][8] = (fbits >>> 7) & 1;
-        modules[7][8] = (fbits >>> 8) & 1;
-        for (let i = 9; i <= 14; i++) modules[14 - i][8] = (fbits >>> i) & 1;
-        for (let i = 0; i <= 6; i++) modules[size - 1 - i][8] = (fbits >>> i) & 1;
-        for (let i = 7; i <= 14; i++) modules[8][size - 15 + i] = (fbits >>> i) & 1;
+        modules[8][7] = (fbits >>> 8) & 1;
+        for (let i = 9; i <= 14; i++) modules[8][14 - i] = (fbits >>> i) & 1;
+        for (let i = 0; i <= 7; i++) modules[8][size - 1 - i] = (fbits >>> i) & 1;
+        for (let i = 8; i <= 14; i++) modules[size - 15 + i][8] = (fbits >>> i) & 1;
         modules[size - 8][8] = 1;
       };
 
