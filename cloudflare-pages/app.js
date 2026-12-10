@@ -531,8 +531,8 @@
         modules[8][8] = (fbits >>> 7) & 1;
         modules[7][8] = (fbits >>> 8) & 1;
         for (let i = 9; i <= 14; i++) modules[14 - i][8] = (fbits >>> i) & 1;
-        for (let i = 0; i <= 7; i++) modules[size - 1 - i][8] = (fbits >>> i) & 1;
-        for (let i = 8; i <= 14; i++) modules[8][size - 15 + i] = (fbits >>> i) & 1;
+        for (let i = 0; i <= 6; i++) modules[size - 1 - i][8] = (fbits >>> i) & 1;
+        for (let i = 7; i <= 14; i++) modules[8][size - 15 + i] = (fbits >>> i) & 1;
         modules[size - 8][8] = 1;
       };
 
@@ -580,6 +580,169 @@
     return { generateMatrix };
   })();
 
+  function getPublicBaseOrigin() {
+    try {
+      const origin = String(window.location?.origin || "");
+      if (origin && origin !== "null" && /^https?:\/\//i.test(origin)) {
+        return origin.replace(/\/+$/, "");
+      }
+    } catch (_) {}
+    return "https://quotepro.ir";
+  }
+
+  function ensureDocShareId(doc) {
+    if (!doc) return "";
+    if (doc.shareId && /^[A-Za-z0-9_-]{8,48}$/.test(doc.shareId)) {
+      return doc.shareId;
+    }
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    let id = "qp_";
+    const rnd = new Uint8Array(11);
+    if (window.crypto?.getRandomValues) {
+      window.crypto.getRandomValues(rnd);
+    } else {
+      for (let i = 0; i < rnd.length; i++) rnd[i] = Math.floor(Math.random() * 256);
+    }
+    for (let i = 0; i < rnd.length; i++) id += chars[rnd[i] % chars.length];
+    doc.shareId = id;
+    return id;
+  }
+
+  function buildShortShareUrl(doc) {
+    const shareId = ensureDocShareId(doc);
+    return `${getPublicBaseOrigin()}/?share=${encodeURIComponent(shareId)}`;
+  }
+
+  function bytesToBase64Url(bytes) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+
+  function base64UrlToBytes(str) {
+    const norm = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+    const pad = norm + "=".repeat((4 - (norm.length % 4)) % 4);
+    const bin = atob(pad);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function encodeCompactShareUrl(doc, store) {
+    const base = `${getPublicBaseOrigin()}/?d=`;
+    const enc = new TextEncoder();
+    const issueStr = doc.issueDate
+      ? `${doc.issueDate.year}/${doc.issueDate.month}/${doc.issueDate.day}`
+      : "";
+    const rawItems = Array.isArray(doc.items) ? doc.items : [];
+
+    const makeUrl = (maxItems, maxTitle, maxNotes, includeCustAddr, maxMeta, includeGuildAndComp = true) => {
+      const packedItems = rawItems.slice(0, maxItems).map((it) => [
+        String(it.title || "").slice(0, maxTitle),
+        String(it.unit || "عدد").slice(0, 10),
+        Number(it.quantity) || 1,
+        Math.round(Number(it.unitPrice) || 0),
+        Math.round(Number(it.lineDiscount) || 0)
+      ]);
+      const arr = [
+        1,
+        String(doc.documentNumber || "").slice(0, 28),
+        doc.type === "INVOICE" ? 1 : 0,
+        String(doc.status || "FINALIZED").slice(0, 12),
+        issueStr,
+        Number(doc.validityDays) || 7,
+        String(doc.templateId || "tpl_formal").slice(0, 24),
+        String(store?.storeName || "").slice(0, maxMeta),
+        includeGuildAndComp ? String(store?.guildName || "").slice(0, maxMeta) : "",
+        String(store?.phone || store?.mobile || "").slice(0, 18),
+        String(doc.customer?.fullName || "").slice(0, maxMeta),
+        includeGuildAndComp ? String(doc.customer?.companyName || "").slice(0, maxMeta) : "",
+        String(doc.customer?.phone || "").slice(0, 18),
+        includeCustAddr ? String(doc.customer?.address || "").slice(0, 48) : "",
+        Number(doc.taxPercent) || 0,
+        Math.round(Number(doc.invoiceDiscount) || 0),
+        Math.round(Number(doc.extraFee) || 0),
+        maxNotes > 0 ? String(doc.notes || "").slice(0, maxNotes) : "",
+        packedItems
+      ];
+      const jsonBytes = enc.encode(JSON.stringify(arr));
+      return base + bytesToBase64Url(jsonBytes);
+    };
+
+    const attempts = [
+      [8, 40, 60, true, 40, true],
+      [6, 30, 30, false, 30, true],
+      [5, 24, 0, false, 24, true],
+      [4, 20, 0, false, 20, false],
+      [3, 18, 0, false, 16, false],
+      [2, 16, 0, false, 14, false],
+      [1, 14, 0, false, 12, false]
+    ];
+    for (const [mi, mt, mn, addr, mm, gc] of attempts) {
+      const candidate = makeUrl(mi, mt, mn, addr, mm, gc);
+      if (enc.encode(candidate).length <= 405) return candidate;
+    }
+    return makeUrl(0, 0, 0, false, 14, false);
+  }
+
+  function decodeCompactSharePayload(encoded) {
+    try {
+      const jsonStr = new TextDecoder().decode(base64UrlToBytes(encoded));
+      const arr = JSON.parse(jsonStr);
+      if (!Array.isArray(arr) || arr[0] !== 1) return null;
+      const [yStr, mStr, dStr] = String(arr[4] || "").split("/");
+      const issueDate = (Number(yStr) && Number(mStr) && Number(dStr))
+        ? { year: Number(yStr), month: Number(mStr), day: Number(dStr) }
+        : shamsiOffset(0);
+      const items = Array.isArray(arr[18])
+        ? arr[18].map((it, idx) => ({
+          id: `pub_it_${idx}`,
+          title: String(it[0] || "کالا / خدمت"),
+          unit: String(it[1] || "عدد"),
+          quantity: Number(it[2]) || 1,
+          unitPrice: Number(it[3]) || 0,
+          lineDiscount: Number(it[4]) || 0
+        }))
+        : [];
+      return {
+        doc: {
+          id: "public_inline",
+          documentNumber: String(arr[1] || ""),
+          type: arr[2] === 1 ? "INVOICE" : "PROFORMA",
+          status: String(arr[3] || "FINALIZED"),
+          issueDate,
+          validityDays: Number(arr[5]) || 7,
+          templateId: String(arr[6] || "tpl_formal"),
+          includeLogo: true,
+          includeStamp: true,
+          customer: {
+            fullName: String(arr[10] || "مشتری"),
+            companyName: String(arr[11] || ""),
+            phone: String(arr[12] || ""),
+            address: String(arr[13] || "")
+          },
+          taxPercent: Number(arr[14]) || 0,
+          invoiceDiscount: Number(arr[15]) || 0,
+          extraFee: Number(arr[16]) || 0,
+          notes: String(arr[17] || ""),
+          items,
+          signatureDataUrl: "",
+          signerName: "",
+          signedAt: ""
+        },
+        store: {
+          storeName: String(arr[7] || "فروشگاه"),
+          guildName: String(arr[8] || ""),
+          phone: String(arr[9] || ""),
+          mobile: "",
+          useBuiltInStamp: Boolean(arr[7])
+        }
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
   function buildInvoiceQrPayload(doc, store) {
     const totals = calcTotals(doc);
     const expiry = addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7);
@@ -590,6 +753,7 @@
       APPROVED: "تأییدشده",
       CONVERTED: "تبدیل‌شده به فاکتور"
     };
+    const shareUrl = doc.shareId ? buildShortShareUrl(doc) : "";
     const lines = [
       `QuotePro | ${doc.type === "INVOICE" ? "فاکتور فروش" : "پیش‌فاکتور"}`,
       `شماره: ${doc.documentNumber}`,
@@ -600,7 +764,8 @@
       `تاریخ: ${formatShamsi(doc.issueDate)} | اعتبار: ${formatShamsi(expiry)}`,
       `اقلام: ${toFaDigits((doc.items || []).length)} ردیف`,
       `مبلغ نهایی: ${formatToman(totals.grandTotal)}`,
-      `وضعیت: ${statusMap[doc.status] || doc.status || ""}`
+      `وضعیت: ${statusMap[doc.status] || doc.status || ""}`,
+      shareUrl ? `لینک مشاهده آنلاین: ${shareUrl}` : ""
     ].filter(Boolean);
     return lines.join("\n");
   }
@@ -1201,6 +1366,8 @@
     adminSearch: "",
     draft: null,
     modal: null,
+    qrShareState: null,
+    publicShare: null,
     aiLoading: false,
     pendingPayment: null,
     paymentLoading: false,
@@ -1461,20 +1628,21 @@
     return `<div class="store-monogram" style="width:${sizePx}px;height:${sizePx}px;">${esc(monogram)}</div>`;
   }
 
-  function renderSampleVariantSheetHtml(doc, tpl, interactiveSig = false) {
+  function renderSampleVariantSheetHtml(doc, tpl, interactiveSig = false, storeOverride = null) {
+    const store = storeOverride || state?.store || {};
     const totals = calcTotals(doc);
     const expiry = addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7);
     const v = tpl.sampleVariant;
-    const storeName = state.store.storeName || "نام فروشگاه";
+    const storeName = store.storeName || "نام فروشگاه";
     const monogram = storeName.trim().slice(0, 1) || "ق";
     const logoBadge = doc.includeLogo
-      ? (state.store.logoDataUrl
-        ? `<img src="${esc(state.store.logoDataUrl)}" alt="لوگو" class="qp-lg-img" />`
+      ? (store.logoDataUrl
+        ? `<img src="${esc(store.logoDataUrl)}" alt="لوگو" class="qp-lg-img" />`
         : `<div class="qp-lg">${esc(monogram)}</div>`)
       : "";
     const contactLine = [
-      state.store.phone ? `تلفن: ${state.store.phone}` : "",
-      state.store.mobile ? `همراه: ${state.store.mobile}` : ""
+      store.phone ? `تلفن: ${store.phone}` : "",
+      store.mobile ? `همراه: ${store.mobile}` : ""
     ].filter(Boolean).join(" | ");
 
     const itemsRows = (doc.items || []).map((it, idx) => {
@@ -1494,14 +1662,14 @@
     const builtInSvgStamp = `<svg class="qp-st" viewBox="0 0 100 100" fill="none" stroke="currentColor"><circle cx="50" cy="50" r="46" stroke-width="3"/><circle cx="50" cy="50" r="39" stroke-width="1.2"/><path d="M32 52l12 11 24-27" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><text x="50" y="26" style="font-size:8.5px" fill="currentColor" stroke="none" text-anchor="middle" font-weight="800">${esc(storeName.slice(0, 16))}</text><text x="50" y="86" style="font-size:7.5px" fill="currentColor" stroke="none" text-anchor="middle">QuotePro</text></svg>`;
     let stampVisual = "";
     if (doc.includeStamp) {
-      if (state.store.stampDataUrl) {
-        stampVisual = `<img src="${esc(state.store.stampDataUrl)}" alt="مهر فروشگاه" class="qp-stamp-img" />`;
-      } else if (state.store.useBuiltInStamp && state.store.storeName) {
+      if (store.stampDataUrl) {
+        stampVisual = `<img src="${esc(store.stampDataUrl)}" alt="مهر فروشگاه" class="qp-stamp-img" />`;
+      } else if (store.useBuiltInStamp && store.storeName) {
         stampVisual = builtInSvgStamp;
       }
     }
-    const sellerSigVisual = state.store.sellerSignatureDataUrl
-      ? `<img src="${esc(state.store.sellerSignatureDataUrl)}" alt="امضای فروشنده" class="qp-sig-img" />`
+    const sellerSigVisual = store.sellerSignatureDataUrl
+      ? `<img src="${esc(store.sellerSignatureDataUrl)}" alt="امضای فروشنده" class="qp-sig-img" />`
       : "";
     const sellerBoxBody = (stampVisual || sellerSigVisual)
       ? `<div class="qp-sig-media">${stampVisual}${sellerSigVisual}</div>`
@@ -1523,7 +1691,7 @@
               ${logoBadge}
               <div>
                 <b>${esc(storeName)}</b>
-                ${state.store.guildName ? `<small>صنف: ${esc(state.store.guildName)}</small>` : ""}
+                ${store.guildName ? `<small>صنف: ${esc(store.guildName)}</small>` : ""}
                 ${contactLine ? `<small>${esc(contactLine)}</small>` : ""}
               </div>
             </div>
@@ -1538,8 +1706,8 @@
               <h4>مشخصات فروشنده</h4>
               <p>
                 <b>${esc(storeName)}</b>
-                ${state.store.economicCode ? `کد اقتصادی: ${esc(state.store.economicCode)}<br>` : ""}
-                ${esc(state.store.address || "-")}
+                ${store.economicCode ? `کد اقتصادی: ${esc(store.economicCode)}<br>` : ""}
+                ${esc(store.address || "-")}
               </p>
             </div>
             <div class="qp-box">
@@ -1583,7 +1751,7 @@
             <div class="qp-sg">
               <b>مهر و امضای فروشنده</b>
               ${sellerBoxBody}
-              <em>${esc(state.store.ownerName || storeName)}</em>
+              <em>${esc(store.ownerName || storeName)}</em>
             </div>
             <div class="qp-sg" ${interactiveSig ? `data-action="open-sig" style="cursor:pointer;"` : ""}>
               <b>مهر و امضای خریدار</b>
@@ -1598,10 +1766,11 @@
     `;
   }
 
-  function renderDocumentSheetHtml(doc, template, interactiveSig = false) {
+  function renderDocumentSheetHtml(doc, template, interactiveSig = false, storeOverride = null) {
+    const store = storeOverride || state?.store || {};
     const tpl = template || TEMPLATES[0];
     if (tpl.sampleVariant) {
-      return renderSampleVariantSheetHtml(doc, tpl, interactiveSig);
+      return renderSampleVariantSheetHtml(doc, tpl, interactiveSig, store);
     }
     const totals = calcTotals(doc);
     const expiry = addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7);
@@ -1646,19 +1815,19 @@
       `;
     }).join("");
 
-    const logoHtml = doc.includeLogo ? renderStoreLogoHtml(state.store, 54) : "";
+    const logoHtml = doc.includeLogo ? renderStoreLogoHtml(store, 54) : "";
 
     let stampHtml = "";
     if (doc.includeStamp) {
-      if (state.store.stampDataUrl) {
-        stampHtml = `<img src="${esc(state.store.stampDataUrl)}" alt="مهر فروشگاه" style="max-width:82px;max-height:80px;object-fit:contain;transform:rotate(-6deg);" />`;
-      } else if (state.store.useBuiltInStamp && state.store.storeName) {
-        stampHtml = `<div class="stamp-box"><span>${esc(state.store.storeName.slice(0, 18))}</span>${state.store.guildName ? `<span style="font-size:0.56rem;margin-top:2px;">${esc(state.store.guildName.slice(0, 14))}</span>` : ""}</div>`;
+      if (store.stampDataUrl) {
+        stampHtml = `<img src="${esc(store.stampDataUrl)}" alt="مهر فروشگاه" style="max-width:82px;max-height:80px;object-fit:contain;transform:rotate(-6deg);" />`;
+      } else if (store.useBuiltInStamp && store.storeName) {
+        stampHtml = `<div class="stamp-box"><span>${esc(store.storeName.slice(0, 18))}</span>${store.guildName ? `<span style="font-size:0.56rem;margin-top:2px;">${esc(store.guildName.slice(0, 14))}</span>` : ""}</div>`;
       }
     }
 
-    const sellerSigHtml = state.store.sellerSignatureDataUrl
-      ? `<img src="${esc(state.store.sellerSignatureDataUrl)}" alt="امضای فروشنده" style="max-height:74px;max-width:140px;object-fit:contain;" />`
+    const sellerSigHtml = store.sellerSignatureDataUrl
+      ? `<img src="${esc(store.sellerSignatureDataUrl)}" alt="امضای فروشنده" style="max-height:74px;max-width:140px;object-fit:contain;" />`
       : "";
 
     const sellerVisualHtml = (stampHtml || sellerSigHtml)
@@ -1670,8 +1839,8 @@
       : `<div style="height:86px;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:0.78rem;">${interactiveSig ? "برای ثبت امضا کلیک کنید" : "محل مهر و امضای خریدار"}</div>`;
 
     const contactParts = [
-      state.store.phone ? `تلفن: ${state.store.phone}` : "",
-      state.store.mobile ? `همراه: ${state.store.mobile}` : ""
+      store.phone ? `تلفن: ${store.phone}` : "",
+      store.mobile ? `همراه: ${store.mobile}` : ""
     ].filter(Boolean).join(" | ");
 
     const badgeBg = tpl.darkHeader ? tpl.accent : tpl.primary;
@@ -1689,8 +1858,8 @@
       ? `
         <div class="doc-sheet-header centered-header" style="${headerBg}border-bottom-color:${tpl.accent};">
           ${logoHtml}
-          <div style="font-size:1.08rem;font-weight:800;">${esc(state.store.storeName || "نام فروشگاه")}</div>
-          ${state.store.guildName ? `<div style="font-size:0.8rem;font-weight:700;color:${tpl.accent};">صنف: ${esc(state.store.guildName)}</div>` : ""}
+          <div style="font-size:1.08rem;font-weight:800;">${esc(store.storeName || "نام فروشگاه")}</div>
+          ${store.guildName ? `<div style="font-size:0.8rem;font-weight:700;color:${tpl.accent};">صنف: ${esc(store.guildName)}</div>` : ""}
           ${contactParts ? `<div style="font-size:0.76rem;color:${subColor};">${esc(contactParts)}</div>` : ""}
           <div class="doc-medallion-pill" style="background:${badgeBg};color:${badgeTextColor};">
             <span>${doc.type === "INVOICE" ? "فاکتور فروش" : "پیش‌فاکتور"}</span>
@@ -1706,8 +1875,8 @@
           <div style="display:flex;align-items:center;gap:12px;">
             ${logoHtml}
             <div>
-              <div style="font-size:1.05rem;font-weight:800;">${esc(state.store.storeName || "نام فروشگاه")}</div>
-              ${state.store.guildName ? `<div style="font-size:0.8rem;font-weight:700;color:${tpl.darkHeader && (isLuxury || useExecutiveStripe) ? tpl.accent : subColor};">صنف: ${esc(state.store.guildName)}</div>` : ""}
+              <div style="font-size:1.05rem;font-weight:800;">${esc(store.storeName || "نام فروشگاه")}</div>
+              ${store.guildName ? `<div style="font-size:0.8rem;font-weight:700;color:${tpl.darkHeader && (isLuxury || useExecutiveStripe) ? tpl.accent : subColor};">صنف: ${esc(store.guildName)}</div>` : ""}
               ${contactParts ? `<div style="font-size:0.76rem;color:${subColor};">${esc(contactParts)}</div>` : ""}
             </div>
           </div>
@@ -1727,9 +1896,9 @@
           <div class="twin-party-card">
             <div class="twin-card-head" style="background:${tpl.primary}18;color:${tpl.primary};">مشخصات فروشنده</div>
             <div class="twin-card-body">
-              <strong>${esc(state.store.storeName || "-")}</strong>
-              ${state.store.economicCode ? `<div style="font-size:0.76rem;color:#475569;">کد اقتصادی: ${esc(state.store.economicCode)}</div>` : ""}
-              ${state.store.address ? `<div style="font-size:0.76rem;color:#475569;">${esc(state.store.address)}</div>` : ""}
+              <strong>${esc(store.storeName || "-")}</strong>
+              ${store.economicCode ? `<div style="font-size:0.76rem;color:#475569;">کد اقتصادی: ${esc(store.economicCode)}</div>` : ""}
+              ${store.address ? `<div style="font-size:0.76rem;color:#475569;">${esc(store.address)}</div>` : ""}
             </div>
           </div>
           <div class="twin-party-card" style="border-color:${tpl.accent}aa;">
@@ -1747,10 +1916,10 @@
         <div class="doc-party-box">
           <div class="doc-seller-row">
             <div class="row-between">
-              <strong style="color:${tpl.primary};font-size:0.86rem;">فروشنده: ${esc(state.store.storeName || "-")}</strong>
-              ${state.store.economicCode ? `<span style="font-size:0.78rem;color:#475569;">کد اقتصادی: ${esc(state.store.economicCode)}</span>` : ""}
+              <strong style="color:${tpl.primary};font-size:0.86rem;">فروشنده: ${esc(store.storeName || "-")}</strong>
+              ${store.economicCode ? `<span style="font-size:0.78rem;color:#475569;">کد اقتصادی: ${esc(store.economicCode)}</span>` : ""}
             </div>
-            ${state.store.address ? `<div style="font-size:0.78rem;color:#475569;margin-top:2px;">نشانی فروشنده: ${esc(state.store.address)}</div>` : ""}
+            ${store.address ? `<div style="font-size:0.78rem;color:#475569;margin-top:2px;">نشانی فروشنده: ${esc(store.address)}</div>` : ""}
           </div>
           <div class="doc-buyer-row">
             <div class="row-between">
@@ -1817,7 +1986,7 @@
               <div class="doc-sig-box" style="border-color:${hasDoubleFrame ? `${tpl.accent}aa` : "#cbd5e1"};">
                 <div style="font-size:0.78rem;font-weight:700;color:#334155;">مهر و امضای فروشنده</div>
                 ${sellerVisualHtml}
-                <div style="font-size:0.76rem;color:#334155;">${esc(state.store.ownerName || state.store.storeName)}</div>
+                <div style="font-size:0.76rem;color:#334155;">${esc(store.ownerName || store.storeName)}</div>
               </div>
               <div class="doc-sig-box" ${interactiveSig ? `data-action="open-sig"` : ""} style="border-color:${doc.signatureDataUrl ? tpl.primary : (hasDoubleFrame ? `${tpl.accent}aa` : "#cbd5e1")};${interactiveSig ? "cursor:pointer;" : ""}">
                 <div style="font-size:0.78rem;font-weight:700;color:#334155;">مهر و امضای خریدار</div>
@@ -1826,6 +1995,159 @@
               </div>
             </div>
           </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function triggerDocumentPdfPrint(doc) {
+    const prevTitle = document.title;
+    const safeNum = toEnDigits(doc?.documentNumber || "Document").replace(/[^\w\-]+/g, "-");
+    document.title = `QuotePro-${safeNum}`;
+    const restore = () => {
+      document.title = prevTitle;
+      window.removeEventListener("afterprint", restore);
+    };
+    window.addEventListener("afterprint", restore);
+    window.print();
+    setTimeout(restore, 1500);
+  }
+
+  async function publishPublicDocument(doc) {
+    if (!doc || !state) return { ok: false, fallbackUrl: encodeCompactShareUrl(doc, state.store) };
+    const shareId = ensureDocShareId(doc);
+    const shortUrl = buildShortShareUrl(doc);
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!token) {
+      return { ok: false, reason: "no_token", shareId, url: encodeCompactShareUrl(doc, state.store) };
+    }
+    try {
+      const res = await fetch("/api/public-doc", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({ shareId, doc, store: state.store })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.ok) {
+        doc.sharePublishedAt = Date.now();
+        saveState(true);
+        return { ok: true, shareId, url: shortUrl };
+      }
+      return { ok: false, reason: data?.code || "server_error", shareId, url: encodeCompactShareUrl(doc, state.store) };
+    } catch (_) {
+      return { ok: false, reason: "network", shareId, url: encodeCompactShareUrl(doc, state.store) };
+    }
+  }
+
+  async function loadPublicShare(shareId) {
+    try {
+      const res = await fetch(`/api/public-doc?id=${encodeURIComponent(shareId)}`);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.ok && data.doc) {
+        if (ui.publicShare && ui.publicShare.shareId === shareId) {
+          ui.publicShare.loading = false;
+          ui.publicShare.error = null;
+          ui.publicShare.doc = data.doc;
+          ui.publicShare.store = data.store || {};
+          render();
+        }
+        return;
+      }
+      if (ui.publicShare && ui.publicShare.shareId === shareId && !ui.publicShare.doc) {
+        ui.publicShare.loading = false;
+        ui.publicShare.error = data?.error || "سند مورد نظر یافت نشد یا هنوز منتشر نشده است.";
+        render();
+      }
+    } catch (_) {
+      if (ui.publicShare && ui.publicShare.shareId === shareId && !ui.publicShare.doc) {
+        ui.publicShare.loading = false;
+        ui.publicShare.error = "خطا در ارتباط با سرور برای دریافت فاکتور.";
+        render();
+      }
+    }
+  }
+
+  function renderPublicShareView() {
+    const ps = ui.publicShare;
+    const isLoggedIn = Boolean(state && state.session);
+    const exitLabel = isLoggedIn ? "بازگشت به پنل من" : "ورود / ساخت فاکتور با QuotePro";
+
+    if (ps.loading && !ps.doc) {
+      return `
+        <div class="public-share-shell">
+          <div class="public-share-toolbar card no-print">
+            <div class="public-share-brand">
+              <img src="./assets/icon.png" alt="QuotePro" />
+              <div>
+                <strong>QuotePro</strong>
+                <div class="page-sub">مشاهده آنلاین فاکتور و پیش‌فاکتور رسمی</div>
+              </div>
+            </div>
+            <button type="button" class="btn btn-outline" data-action="exit-public-share">${exitLabel}</button>
+          </div>
+          <div class="card stack" style="text-align:center;padding:34px 20px;">
+            <strong>در حال دریافت اطلاعات فاکتور...</strong>
+            <div class="page-sub">لطفاً چند لحظه صبر کنید.</div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ps.error && !ps.doc) {
+      return `
+        <div class="public-share-shell">
+          <div class="public-share-toolbar card no-print">
+            <div class="public-share-brand">
+              <img src="./assets/icon.png" alt="QuotePro" />
+              <div>
+                <strong>QuotePro</strong>
+                <div class="page-sub">نمایش عمومی سند</div>
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary" data-action="exit-public-share">${exitLabel}</button>
+          </div>
+          <div class="card stack" style="text-align:center;padding:32px 20px;">
+            <strong style="color:#fecaca;">امکان نمایش فاکتور وجود ندارد</strong>
+            <div class="page-sub">${esc(ps.error)}</div>
+            <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:6px;">
+              ${ps.shareId ? `<button type="button" class="btn btn-outline" data-action="retry-public-share">تلاش مجدد</button>` : ""}
+              <button type="button" class="btn btn-primary" data-action="exit-public-share">${exitLabel}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    const doc = ps.doc;
+    const store = ps.store || {};
+    const tpl = getTemplateById(doc.templateId);
+    const totals = calcTotals(doc);
+    return `
+      <div class="public-share-shell">
+        <div class="public-share-toolbar card no-print">
+          <div class="public-share-brand">
+            <img src="./assets/icon.png" alt="QuotePro" />
+            <div>
+              <strong>${esc(store.storeName || "QuotePro")}</strong>
+              <div class="page-sub">
+                ${doc.type === "INVOICE" ? "فاکتور فروش" : "پیش‌فاکتور"} شماره ${esc(doc.documentNumber || "-")}
+                • مبلغ کل: ${formatToman(totals.grandTotal)}
+                ${statusBadgeHtml(doc.status)}
+              </div>
+            </div>
+          </div>
+          <div class="public-share-actions">
+            <button type="button" class="btn btn-navy" data-action="print-public-doc">چاپ / دانلود PDF فارسی</button>
+            <button type="button" class="btn btn-outline" data-action="copy-public-share-url">کپی لینک فاکتور</button>
+            <button type="button" class="btn btn-primary" data-action="exit-public-share">${exitLabel}</button>
+          </div>
+        </div>
+
+        <div class="public-share-sheet-wrap">
+          ${renderDocumentSheetHtml(doc, tpl, false, store)}
         </div>
       </div>
     `;
@@ -3059,6 +3381,13 @@
       const doc = state.documents.find((d) => d.id === ui.modal.docId);
       if (!doc) return "";
       const totals = calcTotals(doc);
+      const qState = ui.qrShareState?.docId === doc.id ? ui.qrShareState : null;
+      const shareUrl = qState?.url || (doc.sharePublishedAt ? buildShortShareUrl(doc) : encodeCompactShareUrl(doc, state.store));
+      const statusText = qState?.loading
+        ? "در حال آماده‌سازی لینک عمومی آنلاین..."
+        : qState?.mode === "cloud"
+          ? "✓ لینک مستقیم فعال است — هر کاربر یا مهمان با اسکن QR کل فاکتور را می‌بیند"
+          : "✓ کد آفلاین آماده است — بدون نیاز به ورود با دوربین گوشی قابل اسکن است";
       return `
         <div class="modal-backdrop">
           <div class="modal-box stack">
@@ -3071,7 +3400,13 @@
               <div style="text-align:center;">
                 <strong>${esc(state.store.storeName || "فروشگاه")}</strong>
                 <div class="page-sub">خریدار: ${esc(doc.customer?.fullName || "مشتری")} • مبلغ نهایی: ${formatToman(totals.grandTotal)}</div>
+                <div class="qr-share-status ${qState?.loading ? "is-loading" : ""}">${esc(statusText)}</div>
               </div>
+            </div>
+            <div class="qr-link-row">
+              <input class="input" id="qr-share-url-input" dir="ltr" readonly value="${esc(shareUrl)}" />
+              <button type="button" class="btn btn-outline" data-action="copy-qr-url">کپی لینک</button>
+              <button type="button" class="btn btn-outline" data-action="open-public-preview">پیش‌نمایش لینک</button>
             </div>
             <div class="grid-2">
               <button type="button" class="btn btn-primary" data-action="share-qr-image">ارسال / اشتراک‌گذاری تصویر QR</button>
@@ -3114,6 +3449,12 @@
   function render() {
     const root = document.getElementById("app");
     ensureAuthVideoLayer(true);
+    if (ui.publicShare) {
+      document.body.classList.remove("modal-open");
+      root.innerHTML = renderPublicShareView() + (ui.toast ? `<div class="toast no-print">${esc(ui.toast)}</div>` : "");
+      bindEvents();
+      return;
+    }
     if (!state || !state.session) {
       document.body.classList.remove("modal-open");
       root.innerHTML = renderAuth() + (ui.toast ? `<div class="toast no-print">${esc(ui.toast)}</div>` : "");
@@ -3275,6 +3616,7 @@
           doc.signerName = signer;
           doc.signedAt = formatShamsi(shamsiOffset(0));
           saveState();
+          if (doc.shareId) publishPublicDocument(doc);
         }
       }
       ui.modal = null;
@@ -3283,6 +3625,40 @@
   }
 
   function bindEvents() {
+    document.querySelector("[data-action='exit-public-share']")?.addEventListener("click", () => {
+      ui.publicShare = null;
+      try {
+        const p = new URLSearchParams(window.location.search);
+        p.delete("share");
+        p.delete("d");
+        const q = p.toString();
+        window.history.replaceState({}, "", window.location.pathname + (q ? `?${q}` : "") + window.location.hash);
+      } catch (_) {}
+      render();
+      if (!state) hydrateRememberedAuthForm(false);
+    });
+
+    document.querySelector("[data-action='retry-public-share']")?.addEventListener("click", () => {
+      if (!ui.publicShare?.shareId) return;
+      ui.publicShare.loading = true;
+      ui.publicShare.error = null;
+      render();
+      loadPublicShare(ui.publicShare.shareId);
+    });
+
+    document.querySelector("[data-action='print-public-doc']")?.addEventListener("click", () => {
+      if (ui.publicShare?.doc) triggerDocumentPdfPrint(ui.publicShare.doc);
+    });
+
+    document.querySelector("[data-action='copy-public-share-url']")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        showToast("لینک مشاهده فاکتور کپی شد.");
+      } catch (_) {
+        showToast("کپی خودکار پشتیبانی نشد.");
+      }
+    });
+
     document.querySelectorAll("[data-nav]").forEach((el) => {
       el.addEventListener("click", () => {
         const target = el.getAttribute("data-nav");
@@ -4124,15 +4500,19 @@
         }
         const cust = resolveDraftCustomer(ui.draft);
         const newId = `doc_${Date.now()}`;
-        state.documents.unshift({
+        const shareId = ensureDocShareId(ui.draft);
+        const createdDoc = {
           ...ui.draft,
           id: newId,
+          shareId,
           status: isFinal ? "FINALIZED" : "DRAFT",
           customer: cust,
           signedAt: ui.draft.signatureDataUrl ? formatShamsi(shamsiOffset(0)) : ""
-        });
+        };
+        state.documents.unshift(createdDoc);
         state.nextSeq += 1;
         saveState();
+        if (isFinal) publishPublicDocument(createdDoc);
         ui.draft = null;
         ui.selectedDocId = newId;
         ui.route = "detail";
@@ -4150,19 +4530,6 @@
     document.querySelectorAll("[data-doc-filter]").forEach((el) => {
       el.addEventListener("click", () => { ui.docFilter = el.getAttribute("data-doc-filter"); render(); });
     });
-
-    const triggerDocumentPdfPrint = (doc) => {
-      const prevTitle = document.title;
-      const safeNum = toEnDigits(doc?.documentNumber || "Document").replace(/[^\w\-]+/g, "-");
-      document.title = `QuotePro-${safeNum}`;
-      const restore = () => {
-        document.title = prevTitle;
-        window.removeEventListener("afterprint", restore);
-      };
-      window.addEventListener("afterprint", restore);
-      window.print();
-      setTimeout(restore, 1500);
-    };
 
     document.querySelector("[data-action='print-doc']")?.addEventListener("click", () => {
       const doc = state.documents.find((d) => d.id === ui.selectedDocId);
@@ -4217,6 +4584,9 @@
           ui.route = "documents";
         }
         saveState();
+        if (act !== "delete" && doc.shareId) {
+          publishPublicDocument(doc);
+        }
         render();
       });
     });
@@ -4257,16 +4627,43 @@
       if (doc) {
         doc.templateId = chosen.id;
         saveState();
+        if (doc.shareId) publishPublicDocument(doc);
         ui.route = "detail";
         showToast("قالب سند تغییر یافت.");
       }
     });
 
     document.querySelectorAll("[data-action='open-doc-qr']").forEach((el) => {
-      el.addEventListener("click", () => {
+      el.addEventListener("click", async () => {
         if (!ui.selectedDocId) return;
-        ui.modal = { type: "doc-qr", docId: ui.selectedDocId };
+        const doc = state.documents.find((d) => d.id === ui.selectedDocId);
+        if (!doc) return;
+        const hadShare = Boolean(doc.shareId);
+        ensureDocShareId(doc);
+        if (!hadShare) saveState();
+        const shortUrl = buildShortShareUrl(doc);
+        const fallbackUrl = encodeCompactShareUrl(doc, state.store);
+        const hasToken = Boolean(localStorage.getItem(AUTH_TOKEN_KEY));
+        ui.modal = { type: "doc-qr", docId: doc.id };
+        ui.qrShareState = {
+          docId: doc.id,
+          loading: hasToken,
+          mode: doc.sharePublishedAt && hasToken ? "cloud" : "fallback",
+          url: doc.sharePublishedAt && hasToken ? shortUrl : fallbackUrl
+        };
         render();
+        if (hasToken) {
+          const pub = await publishPublicDocument(doc);
+          if (ui.modal?.type === "doc-qr" && ui.modal.docId === doc.id) {
+            ui.qrShareState = {
+              docId: doc.id,
+              loading: false,
+              mode: pub.ok ? "cloud" : "fallback",
+              url: pub.url || fallbackUrl
+            };
+            render();
+          }
+        }
       });
     });
 
@@ -4274,18 +4671,21 @@
     if (qrCanvas && ui.modal?.type === "doc-qr") {
       const doc = state.documents.find((d) => d.id === ui.modal.docId);
       if (doc) {
-        const payload = buildInvoiceQrPayload(doc, state.store);
-        const matrix = QrCodeGen.generateMatrix(payload);
-        const quiet = 3;
+        const activeQrUrl = (ui.qrShareState?.docId === doc.id && ui.qrShareState.url)
+          ? ui.qrShareState.url
+          : encodeCompactShareUrl(doc, state.store);
+        const matrix = QrCodeGen.generateMatrix(activeQrUrl);
+        const quiet = 4;
         const totalMod = matrix.size + quiet * 2;
-        const scale = Math.max(4, Math.floor(320 / totalMod));
+        const scale = Math.max(4, Math.floor(340 / totalMod));
         const pxSize = totalMod * scale;
         qrCanvas.width = pxSize;
         qrCanvas.height = pxSize;
         const qctx = qrCanvas.getContext("2d");
+        qctx.imageSmoothingEnabled = false;
         qctx.fillStyle = "#FFFFFF";
         qctx.fillRect(0, 0, pxSize, pxSize);
-        qctx.fillStyle = "#0F172A";
+        qctx.fillStyle = "#000000";
         for (let r = 0; r < matrix.size; r++) {
           for (let c = 0; c < matrix.size; c++) {
             if (matrix.modules[r][c]) {
@@ -4295,6 +4695,32 @@
         }
       }
     }
+
+    document.querySelector("[data-action='copy-qr-url']")?.addEventListener("click", async () => {
+      const val = document.getElementById("qr-share-url-input")?.value || "";
+      if (!val) return;
+      try {
+        await navigator.clipboard.writeText(val);
+        showToast("لینک مشاهده عمومی فاکتور کپی شد.");
+      } catch (_) {
+        showToast("کپی خودکار پشتیبانی نشد.");
+      }
+    });
+
+    document.querySelector("[data-action='open-public-preview']")?.addEventListener("click", () => {
+      const doc = state.documents.find((d) => d.id === ui.modal?.docId);
+      if (!doc) return;
+      ui.modal = null;
+      ui.publicShare = {
+        mode: "preview",
+        loading: false,
+        error: null,
+        shareId: doc.shareId || null,
+        doc: JSON.parse(JSON.stringify(doc)),
+        store: JSON.parse(JSON.stringify(state.store || {}))
+      };
+      render();
+    });
 
     document.querySelector("[data-action='download-qr-image']")?.addEventListener("click", () => {
       const canvas = document.getElementById("doc-qr-canvas");
@@ -4312,7 +4738,7 @@
       const canvas = document.getElementById("doc-qr-canvas");
       const doc = state.documents.find((d) => d.id === ui.modal?.docId);
       if (!canvas || !doc) return;
-      const payload = buildInvoiceQrPayload(doc, state.store);
+      const shareUrl = document.getElementById("qr-share-url-input")?.value || buildShortShareUrl(doc);
       const safeNum = toEnDigits(doc.documentNumber || "doc").replace(/[^\w\-]+/g, "-");
       try {
         if (navigator.share) {
@@ -4321,14 +4747,19 @@
             const file = new File([blob], `QuotePro-QR-${safeNum}.png`, { type: "image/png" });
             if (navigator.canShare && navigator.canShare({ files: [file] })) {
               await navigator.share({
-                title: `QR کد سند ${doc.documentNumber}`,
-                text: payload,
+                title: `فاکتور ${doc.documentNumber}`,
+                text: `مشاهده آنلاین فاکتور:\n${shareUrl}`,
+                url: shareUrl,
                 files: [file]
               });
               return;
             }
           }
-          await navigator.share({ title: `QR کد سند ${doc.documentNumber}`, text: payload });
+          await navigator.share({
+            title: `فاکتور ${doc.documentNumber}`,
+            text: `مشاهده آنلاین فاکتور:\n${shareUrl}`,
+            url: shareUrl
+          });
           return;
         }
       } catch (_) {}
@@ -4595,11 +5026,33 @@
   }
 
   const urlParams = new URLSearchParams(window.location.search);
+  const urlShareId = urlParams.get("share");
+  const urlCompactData = urlParams.get("d");
   const urlOrder = urlParams.get("payment_order");
   const urlAction = urlParams.get("action");
   const urlRoute = urlParams.get("route");
   const savedPending = loadPendingPayment();
-  if (urlOrder && state) {
+  if (urlShareId) {
+    const localMatch = state?.documents?.find((d) => d.shareId === urlShareId) || null;
+    ui.publicShare = {
+      mode: "share",
+      loading: true,
+      error: null,
+      shareId: urlShareId,
+      doc: localMatch ? JSON.parse(JSON.stringify(localMatch)) : null,
+      store: localMatch && state?.store ? JSON.parse(JSON.stringify(state.store)) : null
+    };
+  } else if (urlCompactData) {
+    const decoded = decodeCompactSharePayload(urlCompactData);
+    ui.publicShare = {
+      mode: "inline",
+      loading: false,
+      error: decoded ? null : "لینک فاکتور نامعتبر است یا ناقص باز شده است.",
+      shareId: null,
+      doc: decoded?.doc || null,
+      store: decoded?.store || null
+    };
+  } else if (urlOrder && state) {
     ui.route = "account";
     ui.pendingPayment = {
       ...(savedPending && savedPending.orderId === urlOrder ? savedPending : {}),
@@ -4647,10 +5100,13 @@
   });
 
   render();
-  if (!state) {
+  if (urlShareId) {
+    loadPublicShare(urlShareId);
+  }
+  if (!state && !ui.publicShare) {
     hydrateRememberedAuthForm(false);
   }
-  if (initialPlanExpiredToast && state) {
+  if (initialPlanExpiredToast && state && !ui.publicShare) {
     showToast(initialPlanExpiredToast);
   }
   syncActiveWorkspaceFromCloud().then(async () => {
