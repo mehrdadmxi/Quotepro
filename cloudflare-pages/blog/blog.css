@@ -238,6 +238,64 @@ a:hover {
   margin-top: 6px;
 }
 
+.btn-excel {
+  background: var(--green);
+  color: #ffffff;
+}
+
+.btn-excel:hover {
+  background: #047857;
+}
+
+.excel-banner {
+  background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 100%);
+  border: 1px solid #a7f3d0;
+  border-radius: 18px;
+  padding: 20px 24px;
+  margin-bottom: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.excel-banner-copy {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.excel-banner-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  background: #d1fae5;
+  color: #065f46;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.excel-banner-copy h2 {
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.excel-banner-copy p {
+  font-size: 0.9rem;
+  color: var(--text-sec);
+  margin: 0;
+}
+
+.excel-banner-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .blog-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
