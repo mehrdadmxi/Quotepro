@@ -2342,22 +2342,6 @@
           </div>
         </div>
 
-        <div class="card excel-download-card">
-          <div class="excel-download-info">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong>دانلود فایل خام اکسل فاکتور</strong>
-              <span class="badge badge-approved">رایگان • Excel</span>
-            </div>
-            <div class="page-sub">دریافت مستقیم مجموعه فایل‌های خام و آماده اکسل برای صدور پیش‌فاکتور و فاکتور فروش</div>
-          </div>
-          <a
-            class="btn btn-green"
-            href="https://drive.google.com/drive/folders/1PEVepl-1tMHBIf4kGcep9QyTKehKKOjA?usp=drive_link"
-            target="_blank"
-            rel="noopener noreferrer"
-          >دانلود فایل خام اکسل فاکتور</a>
-        </div>
-
         <div class="row-between">
           <h2 style="font-size:1rem;color:var(--navy);">آخرین اسناد ثبت‌شده</h2>
           <button class="btn btn-outline" style="min-height:36px;padding:4px 12px;" data-nav="documents">مشاهده همه</button>
@@ -3541,6 +3525,7 @@
             <button class="nav-btn ${ui.route === id ? "active" : ""}" data-nav="${id}">${label}</button>
           `).join("")}
           <div class="sidebar-footer">
+            <a class="apk-download-btn excel-sidebar-btn" href="https://drive.google.com/drive/folders/1PEVepl-1tMHBIf4kGcep9QyTKehKKOjA?usp=drive_link" target="_blank" rel="noopener noreferrer">دانلود فایل خام اکسل فاکتور</a>
             <a class="apk-download-btn" href="/blog/">وبلاگ و آموزش‌ها</a>
             <a class="apk-download-btn" href="./quotepro.apk" download="QuotePro.apk">دانلود نسخه اندروید (APK)</a>
           </div>
