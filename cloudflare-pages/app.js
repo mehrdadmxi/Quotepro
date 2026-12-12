@@ -2311,9 +2311,12 @@
                 </div>
               </div>
             </div>
-            <button class="btn btn-outline" data-nav="account">
-              ${sub.plan === "FREE" ? "حساب پایه" : sub.plan === "MONTHLY" ? "اشتراک ماهانه" : "اشتراک سالانه"}
-            </button>
+            <div class="hero-account-actions">
+              <button class="btn btn-outline" data-nav="account">
+                ${sub.plan === "FREE" ? "حساب پایه" : sub.plan === "MONTHLY" ? "اشتراک ماهانه" : "اشتراک سالانه"}
+              </button>
+              <a class="btn btn-outline mobile-only-btn mobile-apk-btn" href="./quotepro.apk" download="QuotePro.apk">دانلود نسخه اندروید (APK)</a>
+            </div>
           </div>
           <div class="row-between" style="background:var(--muted);padding:10px 12px;border-radius:10px;font-size:0.82rem;">
             <span>${sub.plan === "FREE" ? `سهمیه نهایی‌سازی امروز: ${toFaDigits(rem)} از ۱ سند باقیمانده` : "نهایی‌سازی اسناد در حساب شما نامحدود است"}</span>
@@ -2780,7 +2783,15 @@
             <h1 class="page-title">فهرست پیش‌فاکتورها و فاکتورها</h1>
             <p class="page-sub">${toFaDigits(state.documents.length)} سند ثبت‌شده</p>
           </div>
-          <button class="btn btn-primary" data-action="new-quote">+ پیش‌فاکتور جدید</button>
+          <div class="doc-header-actions">
+            <button class="btn btn-primary" data-action="new-quote">+ پیش‌فاکتور جدید</button>
+            <a
+              class="btn btn-green mobile-only-btn mobile-excel-btn"
+              href="https://drive.google.com/drive/folders/1PEVepl-1tMHBIf4kGcep9QyTKehKKOjA?usp=drive_link"
+              target="_blank"
+              rel="noopener noreferrer"
+            >دانلود فایل خام اکسل فاکتور</a>
+          </div>
         </div>
 
         <input class="input" id="doc-search-input" placeholder="جستجو با شماره سند، نام مشتری یا شرکت..." value="${esc(ui.docSearch)}" />

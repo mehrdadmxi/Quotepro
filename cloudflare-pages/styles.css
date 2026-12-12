@@ -201,6 +201,19 @@ button, input, select, textarea {
   margin-bottom: 16px;
 }
 
+.hero-account-actions,
+.doc-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mobile-only-btn,
+.btn.mobile-only-btn {
+  display: none;
+}
+
 .page-title {
   font-size: clamp(1.12rem, 2.2vw, 1.38rem);
   font-weight: 800;
@@ -2433,6 +2446,19 @@ body.modal-open {
 
 @media (max-width: 900px) {
   .sidebar { display: none; }
+  .mobile-only-btn,
+  .btn.mobile-only-btn { display: inline-flex; }
+  .hero-account-actions,
+  .doc-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .hero-account-actions .btn,
+  .doc-header-actions .btn {
+    font-size: 0.78rem;
+    padding: 8px 11px;
+    min-height: 40px;
+  }
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .main-area { padding: 14px 14px calc(92px + env(safe-area-inset-bottom, 0px)); }
