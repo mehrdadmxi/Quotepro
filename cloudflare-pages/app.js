@@ -1360,6 +1360,7 @@
     cloudAccountsLoading: false,
     docSearch: "",
     docFilter: "ALL",
+    statsPeriod: "ALL",
     custSearch: "",
     catSearch: "",
     catFilter: "ALL",
@@ -2289,11 +2290,298 @@
     `;
   }
 
+  function isApprovedDocument(doc) {
+    return Boolean(doc && (doc.status === "APPROVED" || doc.status === "CONVERTED"));
+  }
+
+  function formatCompactToman(amount) {
+    const val = Math.round(Number(amount) || 0);
+    if (val >= 1000000000) {
+      const b = (val / 1000000000).toFixed(val % 1000000000 === 0 ? 0 : 1).replace(/\.0$/, "");
+      return `${toFaDigits(b)} م‌ت`;
+    }
+    if (val >= 1000000) {
+      const m = (val / 1000000).toFixed(val % 1000000 === 0 ? 0 : 1).replace(/\.0$/, "");
+      return `${toFaDigits(m)} م`;
+    }
+    if (val >= 1000) {
+      const k = Math.round(val / 1000);
+      return `${toFaDigits(k)} ه‍`;
+    }
+    return toFaDigits(val);
+  }
+
+  function computeApprovedInvoiceStats(docs, period = "ALL") {
+    const today = shamsiOffset(0);
+    const matchesPeriod = (d) => {
+      if (period === "TODAY") return sameShamsi(d?.issueDate, today);
+      if (period === "MONTH") {
+        return d?.issueDate && d.issueDate.year === today.year && d.issueDate.month === today.month;
+      }
+      return true;
+    };
+
+    const periodDocs = docs.filter(matchesPeriod);
+    const approvedDocs = periodDocs.filter(isApprovedDocument);
+    const pendingDocs = periodDocs.filter((d) => !isApprovedDocument(d));
+
+    let approvedTotal = 0;
+    let approvedSubTotal = 0;
+    let approvedTaxTotal = 0;
+    let approvedDiscountTotal = 0;
+    let approvedExtraTotal = 0;
+    let approvedInvoicesCount = 0;
+    let approvedProformasCount = 0;
+
+    const customerMap = new Map();
+    approvedDocs.forEach((d) => {
+      const t = calcTotals(d);
+      const lineDiscSum = (d.items || []).reduce((acc, it) => acc + Math.max(0, Number(it.lineDiscount) || 0), 0);
+      approvedTotal += t.grandTotal;
+      approvedSubTotal += t.subAfterLine;
+      approvedTaxTotal += t.taxAmount;
+      approvedDiscountTotal += t.invDisc + lineDiscSum;
+      approvedExtraTotal += t.extraFee;
+      if (d.type === "INVOICE") approvedInvoicesCount += 1;
+      else approvedProformasCount += 1;
+
+      const custName = (d.customer?.companyName || d.customer?.fullName || "مشتری حضوری").trim();
+      const prev = customerMap.get(custName) || { name: custName, count: 0, total: 0 };
+      prev.count += 1;
+      prev.total += t.grandTotal;
+      customerMap.set(custName, prev);
+    });
+
+    const pendingTotal = pendingDocs.reduce((acc, d) => acc + calcTotals(d).grandTotal, 0);
+    const periodGrandTotal = approvedTotal + pendingTotal;
+    const approvedAverage = approvedDocs.length ? Math.round(approvedTotal / approvedDocs.length) : 0;
+    const approvalRateCount = periodDocs.length ? Math.round((approvedDocs.length / periodDocs.length) * 100) : 0;
+    const approvalRateAmount = periodGrandTotal > 0 ? Math.round((approvedTotal / periodGrandTotal) * 100) : 0;
+
+    // روند ماهانه کلیه فاکتورهای تأییدشده (تا ۶ ماه شمسی اخیر)
+    const monthMap = new Map();
+    docs.filter(isApprovedDocument).forEach((d) => {
+      const y = Number(d?.issueDate?.year) || today.year;
+      const m = Number(d?.issueDate?.month) || today.month;
+      const key = `${y}-${String(m).padStart(2, "0")}`;
+      const existing = monthMap.get(key) || {
+        key,
+        year: y,
+        month: m,
+        shortLabel: PERSIAN_MONTHS[m - 1] || toFaDigits(m),
+        fullLabel: `${PERSIAN_MONTHS[m - 1] || toFaDigits(m)} ${toFaDigits(y)}`,
+        count: 0,
+        total: 0
+      };
+      existing.count += 1;
+      existing.total += calcTotals(d).grandTotal;
+      monthMap.set(key, existing);
+    });
+
+    const monthlyTrend = Array.from(monthMap.values())
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .slice(-6);
+    const maxMonthTotal = monthlyTrend.reduce((mx, m) => Math.max(mx, m.total), 0);
+    monthlyTrend.forEach((m) => {
+      m.pct = maxMonthTotal > 0 ? Math.max(10, Math.round((m.total / maxMonthTotal) * 100)) : 0;
+    });
+
+    const topCustomers = Array.from(customerMap.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 3);
+    const maxCustTotal = topCustomers[0]?.total || 0;
+    topCustomers.forEach((c) => {
+      c.pct = maxCustTotal > 0 ? Math.max(12, Math.round((c.total / maxCustTotal) * 100)) : 0;
+    });
+
+    return {
+      period,
+      periodDocs,
+      approvedDocs,
+      pendingDocs,
+      approvedTotal,
+      approvedSubTotal,
+      approvedTaxTotal,
+      approvedDiscountTotal,
+      approvedExtraTotal,
+      pendingTotal,
+      periodGrandTotal,
+      approvedAverage,
+      approvedInvoicesCount,
+      approvedProformasCount,
+      approvalRateCount,
+      approvalRateAmount,
+      monthlyTrend,
+      topCustomers
+    };
+  }
+
+  function renderApprovedAnalyticsSection(docs) {
+    const period = ui.statsPeriod || "ALL";
+    const stats = computeApprovedInvoiceStats(docs, period);
+    const radius = 44;
+    const circumference = 2 * Math.PI * radius;
+    const filledLen = (Math.min(100, Math.max(0, stats.approvalRateAmount)) / 100) * circumference;
+    const periodLabel = period === "TODAY" ? "امروز" : period === "MONTH" ? "ماه جاری" : "کل دوره";
+
+    return `
+      <section id="approved-analytics-section" class="card analytics-card stack" aria-label="آمار فاکتورهای تأییدشده مشتری">
+        <div class="analytics-header">
+          <div class="analytics-title-wrap">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h2 class="analytics-title">آمار و جمع کل فاکتورهای تأییدشده مشتری</h2>
+              <span class="analytics-live-pill">محاسبه خودکار</span>
+            </div>
+            <p class="page-sub">گزارش لحظه‌ای فروش قطعی پس از ثبت «تأیید مشتری» روی فاکتورها و پیش‌فاکتورها (${esc(periodLabel)})</p>
+          </div>
+          <div class="analytics-period-tabs" role="tablist" aria-label="بازه زمانی آمار">
+            ${[["ALL", "کل دوره"], ["MONTH", "ماه جاری"], ["TODAY", "امروز"]].map(([key, label]) => `
+              <button
+                type="button"
+                class="analytics-period-btn ${period === key ? "active" : ""}"
+                data-stats-period="${key}"
+                aria-selected="${period === key ? "true" : "false"}"
+              >${label}</button>
+            `).join("")}
+          </div>
+        </div>
+
+        <div class="analytics-hero-grid">
+          <div class="analytics-hero-total">
+            <span class="analytics-hero-kicker">جمع کل فاکتورهای تأییدشده (${esc(periodLabel)})</span>
+            <div class="analytics-hero-value">${formatToman(stats.approvedTotal)}</div>
+            <div class="analytics-hero-meta">
+              <span class="analytics-meta-chip is-emerald">${toFaDigits(stats.approvedDocs.length)} سند تأییدشده</span>
+              <span class="analytics-meta-chip">${toFaDigits(stats.approvedInvoicesCount)} فاکتور فروش</span>
+              <span class="analytics-meta-chip">${toFaDigits(stats.approvedProformasCount)} پیش‌فاکتور</span>
+              <span class="analytics-meta-chip">میانگین هر سند: ${formatToman(stats.approvedAverage)}</span>
+            </div>
+          </div>
+
+          <div class="analytics-gauge-card">
+            <div class="analytics-ring-wrap">
+              <svg class="analytics-ring-svg" viewBox="0 0 110 110" aria-hidden="true">
+                <defs>
+                  <linearGradient id="qpApprovedGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#34d399" />
+                    <stop offset="100%" stop-color="#38bdf8" />
+                  </linearGradient>
+                </defs>
+                <circle cx="55" cy="55" r="${radius}" class="analytics-ring-track" />
+                <circle
+                  cx="55"
+                  cy="55"
+                  r="${radius}"
+                  class="analytics-ring-fill"
+                  stroke="url(#qpApprovedGrad)"
+                  stroke-dasharray="${filledLen.toFixed(1)} ${circumference.toFixed(1)}"
+                />
+              </svg>
+              <div class="analytics-ring-center">
+                <strong>${toFaDigits(stats.approvalRateAmount)}٪</strong>
+                <span>سهم ریالی</span>
+              </div>
+            </div>
+            <div class="analytics-gauge-info">
+              <strong>نرخ تأیید مشتری</strong>
+              <div class="page-sub">${toFaDigits(stats.approvedDocs.length)} از ${toFaDigits(stats.periodDocs.length)} سند (${toFaDigits(stats.approvalRateCount)}٪)</div>
+              <div class="analytics-gauge-pending">در انتظار تأیید: ${formatToman(stats.pendingTotal)}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="analytics-kpi-strip">
+          <div class="analytics-mini-tile">
+            <span class="analytics-mini-label">خالص اقلام تأییدشده</span>
+            <strong class="analytics-mini-val">${formatToman(stats.approvedSubTotal)}</strong>
+          </div>
+          <div class="analytics-mini-tile">
+            <span class="analytics-mini-label">مالیات محاسبه‌شده</span>
+            <strong class="analytics-mini-val">${formatToman(stats.approvedTaxTotal)}</strong>
+          </div>
+          <div class="analytics-mini-tile">
+            <span class="analytics-mini-label">تخفیف‌های اعمال‌شده</span>
+            <strong class="analytics-mini-val">${formatToman(stats.approvedDiscountTotal)}</strong>
+          </div>
+          <div class="analytics-mini-tile is-amber">
+            <span class="analytics-mini-label">در انتظار تأیید (${toFaDigits(stats.pendingDocs.length)} سند)</span>
+            <strong class="analytics-mini-val">${formatToman(stats.pendingTotal)}</strong>
+          </div>
+        </div>
+
+        ${stats.approvedDocs.length > 0 || stats.monthlyTrend.length > 0 ? `
+          <div class="analytics-insights-grid">
+            <div class="analytics-subcard">
+              <div class="row-between" style="margin-bottom:10px;">
+                <strong style="font-size:0.88rem;">روند ماهانه فروش تأییدشده</strong>
+                <span class="page-sub">${toFaDigits(stats.monthlyTrend.length)} ماه فعال</span>
+              </div>
+              ${stats.monthlyTrend.length ? `
+                <div class="analytics-bars">
+                  ${stats.monthlyTrend.map((m) => `
+                    <div class="analytics-bar-col" title="${esc(m.fullLabel)}: ${formatToman(m.total)} (${toFaDigits(m.count)} سند)">
+                      <div class="analytics-bar-val">${formatCompactToman(m.total)}</div>
+                      <div class="analytics-bar-track">
+                        <div class="analytics-bar-fill" style="height:${m.pct}%;"></div>
+                      </div>
+                      <div class="analytics-bar-label">${esc(m.shortLabel)}</div>
+                      <div class="analytics-bar-count">${toFaDigits(m.count)} سند</div>
+                    </div>
+                  `).join("")}
+                </div>
+              ` : `<div class="page-sub">داده‌ای برای نمایش نمودار ماهانه ثبت نشده است.</div>`}
+            </div>
+
+            <div class="analytics-subcard">
+              <div class="row-between" style="margin-bottom:10px;">
+                <strong style="font-size:0.88rem;">برترین مشتریان تأییدشده</strong>
+                <span class="page-sub">${esc(periodLabel)}</span>
+              </div>
+              ${stats.topCustomers.length ? `
+                <div class="analytics-customer-list">
+                  ${stats.topCustomers.map((c, idx) => `
+                    <div class="analytics-customer-row">
+                      <div class="row-between" style="gap:8px;">
+                        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                          <span class="analytics-rank-badge">${toFaDigits(idx + 1)}</span>
+                          <span class="analytics-cust-name">${esc(c.name)}</span>
+                        </div>
+                        <strong class="analytics-cust-total">${formatToman(c.total)}</strong>
+                      </div>
+                      <div class="analytics-cust-bar-wrap">
+                        <div class="analytics-cust-bar-fill" style="width:${c.pct}%;"></div>
+                      </div>
+                      <div class="page-sub" style="font-size:0.72rem;">${toFaDigits(c.count)} سند تأییدشده</div>
+                    </div>
+                  `).join("")}
+                </div>
+              ` : `<div class="page-sub" style="padding:12px 0;">در بازه «${esc(periodLabel)}» سندی با وضعیت تأیید مشتری ثبت نشده است.</div>`}
+            </div>
+          </div>
+        ` : `
+          <div class="analytics-empty-box">
+            <strong>هنوز فاکتوری توسط مشتری تأیید نشده است</strong>
+            <p class="page-sub">با زدن دکمه «تأیید مشتری» در بخش اسناد یا جزئیات هر فاکتور، جمع کل فاکتورهای تأییدشده، نمودار فروش ماهانه و رتبه‌بندی مشتریان به‌صورت خودکار اینجا محاسبه و نمایش داده می‌شود.</p>
+          </div>
+        `}
+
+        <div class="analytics-footer-actions">
+          <button type="button" class="btn btn-green" data-open-approved-docs="true">مشاهده فاکتورهای تأییدشده (${toFaDigits(docs.filter(isApprovedDocument).length)})</button>
+          ${stats.pendingDocs.length > 0 ? `
+            <button type="button" class="btn btn-outline" data-nav="documents">مدیریت و تأیید اسناد در انتظار (${toFaDigits(stats.pendingDocs.length)})</button>
+          ` : ""}
+        </div>
+      </section>
+    `;
+  }
+
   function renderDashboard() {
     const today = shamsiOffset(0);
     const docs = state.documents;
     const todayProformas = docs.filter((d) => d.type === "PROFORMA" && sameShamsi(d.issueDate, today)).length;
-    const approvedCount = docs.filter((d) => d.status === "APPROVED" || d.status === "CONVERTED").length;
+    const approvedDocsAll = docs.filter(isApprovedDocument);
+    const approvedCount = approvedDocsAll.length;
+    const approvedTotalAll = approvedDocsAll.reduce((acc, d) => acc + calcTotals(d).grandTotal, 0);
     const totalAmount = docs.reduce((acc, d) => acc + calcTotals(d).grandTotal, 0);
     const sub = state.subscription;
     const rem = Math.max(0, sub.dailyFreeLimit - sub.finalizedToday);
@@ -2335,15 +2623,18 @@
             <div style="font-size:1.35rem;font-weight:800;color:var(--amber);">${toFaDigits(todayProformas)}</div>
             <div class="page-sub">پیش‌فاکتورهای امروز</div>
           </div>
-          <div class="card">
+          <div class="card" style="cursor:pointer;" data-open-approved-docs="true" title="مشاهده فاکتورهای تأییدشده">
             <div style="font-size:1.35rem;font-weight:800;color:var(--green);">${toFaDigits(approvedCount)}</div>
-            <div class="page-sub">اسناد تأییدشده</div>
+            <div class="page-sub">اسناد تأییدشده مشتری</div>
+            <div class="kpi-approved-sub">${formatToman(approvedTotalAll)}</div>
           </div>
           <div class="card">
             <div style="font-size:1rem;font-weight:800;color:var(--navy);">${formatToman(totalAmount)}</div>
-            <div class="page-sub">مجموع مبلغ اسناد</div>
+            <div class="page-sub">مجموع کل اسناد صادرشده</div>
           </div>
         </div>
+
+        ${renderApprovedAnalyticsSection(docs)}
 
         <div class="row-between">
           <h2 style="font-size:1rem;color:var(--navy);">آخرین اسناد ثبت‌شده</h2>
@@ -2768,13 +3059,17 @@
       const mFilter = ui.docFilter === "ALL"
         || (ui.docFilter === "PROFORMA" && d.type === "PROFORMA")
         || (ui.docFilter === "INVOICE" && d.type === "INVOICE")
-        || (ui.docFilter === "APPROVED" && (d.status === "APPROVED" || d.status === "CONVERTED"))
+        || (ui.docFilter === "APPROVED" && isApprovedDocument(d))
         || (ui.docFilter === "DRAFT" && d.status === "DRAFT");
       const mQ = !q || d.documentNumber.toLowerCase().includes(q)
         || (d.customer?.fullName || "").toLowerCase().includes(q)
         || (d.customer?.companyName || "").toLowerCase().includes(q);
       return mFilter && mQ;
     });
+
+    const approvedAll = state.documents.filter(isApprovedDocument);
+    const approvedTotal = approvedAll.reduce((acc, d) => acc + calcTotals(d).grandTotal, 0);
+    const filteredTotal = list.reduce((acc, d) => acc + calcTotals(d).grandTotal, 0);
 
     return `
       <div class="stack">
@@ -2802,6 +3097,17 @@
           `).join("")}
         </div>
 
+        <div class="card approved-summary-strip">
+          <div class="approved-summary-info">
+            <span class="approved-summary-label">جمع کل فاکتورهای تأییدشده مشتری (${toFaDigits(approvedAll.length)} سند):</span>
+            <strong class="approved-summary-amount">${formatToman(approvedTotal)}</strong>
+          </div>
+          <div class="approved-summary-actions">
+            ${(ui.docFilter !== "ALL" || q) ? `<span class="page-sub">جمع نتایج فیلتر (${toFaDigits(list.length)}): ${formatToman(filteredTotal)}</span>` : ""}
+            ${ui.docFilter !== "APPROVED" ? `<button type="button" class="btn btn-outline" style="min-height:34px;padding:4px 10px;font-size:0.78rem;" data-doc-filter="APPROVED">نمایش تأییدشده‌ها</button>` : ""}
+          </div>
+        </div>
+
         <div class="stack">
           ${list.map((d) => `
             <div class="card" style="cursor:pointer;" data-open-doc="${esc(d.id)}">
@@ -2817,7 +3123,10 @@
                   <strong>${esc(d.customer?.companyName || d.customer?.fullName)}</strong>
                   <div class="page-sub">تاریخ: ${formatShamsi(d.issueDate)} • ${toFaDigits((d.items || []).length)} ردیف ${d.signatureDataUrl ? "• امضاشده" : ""}</div>
                 </div>
-                <strong style="color:var(--blue);">${formatToman(calcTotals(d).grandTotal)}</strong>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  ${!isApprovedDocument(d) ? `<button type="button" class="btn btn-green doc-quick-approve-btn" data-quick-approve="${esc(d.id)}">✓ تأیید مشتری</button>` : ""}
+                  <strong style="color:var(--blue);">${formatToman(calcTotals(d).grandTotal)}</strong>
+                </div>
               </div>
             </div>
           `).join("") || `<div class="card">سندی یافت نشد.</div>`}
@@ -4570,6 +4879,32 @@
       ui.route = "templates";
       render();
     });
+    document.querySelectorAll("[data-stats-period]").forEach((el) => {
+      el.addEventListener("click", () => {
+        ui.statsPeriod = el.getAttribute("data-stats-period") || "ALL";
+        render();
+      });
+    });
+    document.querySelectorAll("[data-open-approved-docs]").forEach((el) => {
+      el.addEventListener("click", () => {
+        ui.docFilter = "APPROVED";
+        ui.route = "documents";
+        render();
+      });
+    });
+    document.querySelectorAll("[data-quick-approve]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const docId = el.getAttribute("data-quick-approve");
+        const doc = state.documents.find((d) => d.id === docId);
+        if (!doc) return;
+        doc.status = "APPROVED";
+        doc.approvedAtShamsi = formatShamsi(shamsiOffset(0));
+        saveState();
+        if (doc.shareId) publishPublicDocument(doc);
+        showToast(`سند «${doc.documentNumber}» تأیید شد و به جمع کل فاکتورهای تأییدشده اضافه گردید.`);
+      });
+    });
     document.querySelectorAll("[data-doc-action]").forEach((el) => {
       el.addEventListener("click", () => {
         const act = el.getAttribute("data-doc-action");
@@ -4587,9 +4922,11 @@
           doc.status = "FINALIZED";
         } else if (act === "approve") {
           doc.status = "APPROVED";
+          doc.approvedAtShamsi = formatShamsi(shamsiOffset(0));
         } else if (act === "convert") {
           doc.type = "INVOICE";
           doc.status = "CONVERTED";
+          doc.approvedAtShamsi = doc.approvedAtShamsi || formatShamsi(shamsiOffset(0));
           doc.documentNumber = doc.documentNumber.replace("QP-", "INV-");
         } else if (act === "delete") {
           state.documents = state.documents.filter((d) => d.id !== doc.id);
@@ -4599,7 +4936,11 @@
         if (act !== "delete" && doc.shareId) {
           publishPublicDocument(doc);
         }
-        render();
+        if (act === "approve") {
+          showToast("تأیید مشتری ثبت شد و مبلغ سند به جمع کل فاکتورهای تأییدشده اضافه گردید.");
+        } else {
+          render();
+        }
       });
     });
 
