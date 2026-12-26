@@ -1608,7 +1608,55 @@
       includeLogo: true,
       includeStamp: true,
       signatureDataUrl: "",
-      signerName: ""
+      signerName: "",
+      signedAt: ""
+    };
+  }
+
+  function loadDocIntoDraft(doc) {
+    if (!doc) return;
+    const cust = doc.customer || {};
+    ui.draft = {
+      editingDocId: doc.id,
+      originalStatus: doc.status || "DRAFT",
+      shareId: doc.shareId || "",
+      documentNumber: String(doc.documentNumber || ""),
+      type: doc.type === "INVOICE" ? "INVOICE" : "PROFORMA",
+      customerId: cust.id || doc.customerId || "manual",
+      customerName: String(cust.fullName ?? doc.customerName ?? ""),
+      customerCompany: String(cust.companyName ?? doc.customerCompany ?? ""),
+      customerPhone: String(cust.phone ?? doc.customerPhone ?? ""),
+      customerAddress: String(cust.address ?? doc.customerAddress ?? ""),
+      quickItemTitle: "",
+      quickItemUnit: "عدد",
+      quickItemQty: 1,
+      quickItemPrice: "",
+      issueDate: doc.issueDate ? { ...doc.issueDate } : shamsiOffset(0),
+      includeValidity: isDocumentValidityVisible(doc),
+      validityDays: Number(doc.validityDays) > 0
+        ? Math.min(365, Math.round(Number(doc.validityDays)))
+        : resolveStoreDefaultValidityDays(state.store),
+      items: Array.isArray(doc.items)
+        ? doc.items.map((it, idx) => ({
+          id: it.id || `line_${Date.now()}_${idx}`,
+          catalogId: it.catalogId || undefined,
+          title: String(it.title || ""),
+          unit: String(it.unit || "عدد"),
+          quantity: Number(it.quantity) || 1,
+          unitPrice: Number(it.unitPrice) || 0,
+          lineDiscount: Number(it.lineDiscount) || 0
+        }))
+        : [],
+      invoiceDiscount: Math.max(0, Number(doc.invoiceDiscount) || 0),
+      taxPercent: Number.isFinite(Number(doc.taxPercent)) ? Math.min(100, Math.max(0, Number(doc.taxPercent))) : 0,
+      extraFee: Math.max(0, Number(doc.extraFee) || 0),
+      notes: String(doc.notes || ""),
+      templateId: doc.templateId || "tpl_formal",
+      includeLogo: doc.includeLogo !== false,
+      includeStamp: doc.includeStamp !== false,
+      signatureDataUrl: String(doc.signatureDataUrl || ""),
+      signerName: String(doc.signerName || ""),
+      signedAt: String(doc.signedAt || "")
     };
   }
 
@@ -2676,7 +2724,10 @@
                   <div>${esc(d.customer?.companyName || d.customer?.fullName || "مشتری")}</div>
                   <div class="page-sub">تاریخ: ${formatShamsi(d.issueDate)}</div>
                 </div>
-                <strong style="color:var(--blue);">${formatToman(calcTotals(d).grandTotal)}</strong>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  ${d.status === "DRAFT" ? `<button type="button" class="btn btn-outline doc-quick-edit-btn" data-edit-doc="${esc(d.id)}">✎ ویرایش کامل</button>` : ""}
+                  <strong style="color:var(--blue);">${formatToman(calcTotals(d).grandTotal)}</strong>
+                </div>
               </div>
             </div>
           `).join("") || `
@@ -2874,14 +2925,20 @@
     const totals = calcTotals(previewDoc);
     const selectedDraftTpl = getTemplateById(d.templateId);
     const unlockedTplCount = TEMPLATES.filter((t) => isTemplateUnlocked(t)).length;
+    const isEditing = Boolean(d.editingDocId);
+    const isEditingDraft = isEditing && d.originalStatus === "DRAFT";
 
     return `
       <div class="stack">
         <div class="page-header">
           <div>
-            <h1 class="page-title">ساخت پیش‌فاکتور یا فاکتور جدید</h1>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h1 class="page-title">${isEditing ? (isEditingDraft ? "ویرایش کامل پیش‌نویس" : "ویرایش کامل سند") : "ساخت پیش‌فاکتور یا فاکتور جدید"}</h1>
+              ${isEditing ? statusBadgeHtml(d.originalStatus) : ""}
+            </div>
             <p class="page-sub">شماره سند: ${esc(d.documentNumber)} • تاریخ: ${formatShamsi(d.issueDate, true)}</p>
           </div>
+          ${isEditing ? `<button type="button" class="btn btn-outline" data-action="cancel-draft-edit">بازگشت به سند</button>` : ""}
         </div>
 
         <div class="card stack">
@@ -3074,14 +3131,22 @@
         </div>
 
         <div class="create-quote-actions stack">
-          <div class="grid-2">
-            <button type="button" class="btn btn-outline btn-lg" data-save-doc="draft">ذخیره به عنوان پیش‌نویس</button>
-            <button type="button" class="btn btn-primary btn-lg" data-save-doc="final">نهایی‌سازی و ثبت سند</button>
-          </div>
-          <div class="grid-2">
-            <button type="button" class="btn btn-navy btn-lg" data-action="preview-draft">پیش‌نمایش سند</button>
-            <button type="button" class="btn btn-outline btn-lg" data-nav="dashboard">انصراف</button>
-          </div>
+          ${isEditing && !isEditingDraft ? `
+            <div class="grid-2">
+              <button type="button" class="btn btn-primary btn-lg" data-save-doc="keep">ذخیره تغییرات سند</button>
+              <button type="button" class="btn btn-navy btn-lg" data-action="preview-draft">پیش‌نمایش سند</button>
+            </div>
+            <button type="button" class="btn btn-outline btn-lg" data-action="cancel-draft-edit">انصراف و بازگشت</button>
+          ` : `
+            <div class="grid-2">
+              <button type="button" class="btn btn-outline btn-lg" data-save-doc="draft">${isEditing ? "ذخیره تغییرات پیش‌نویس" : "ذخیره به عنوان پیش‌نویس"}</button>
+              <button type="button" class="btn btn-primary btn-lg" data-save-doc="final">نهایی‌سازی و ثبت سند</button>
+            </div>
+            <div class="grid-2">
+              <button type="button" class="btn btn-navy btn-lg" data-action="preview-draft">پیش‌نمایش سند</button>
+              <button type="button" class="btn btn-outline btn-lg" data-action="cancel-draft-edit">انصراف</button>
+            </div>
+          `}
         </div>
       </div>
     `;
@@ -3158,6 +3223,7 @@
                   <div class="page-sub">تاریخ: ${formatShamsi(d.issueDate)} • ${toFaDigits((d.items || []).length)} ردیف ${d.signatureDataUrl ? "• امضاشده" : ""}</div>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  ${d.status === "DRAFT" ? `<button type="button" class="btn btn-outline doc-quick-edit-btn" data-edit-doc="${esc(d.id)}">✎ ویرایش کامل</button>` : ""}
                   ${!isApprovedDocument(d) ? `<button type="button" class="btn btn-green doc-quick-approve-btn" data-quick-approve="${esc(d.id)}">✓ تأیید مشتری</button>` : ""}
                   <strong style="color:var(--blue);">${formatToman(calcTotals(d).grandTotal)}</strong>
                 </div>
@@ -3181,6 +3247,7 @@
             <p class="page-sub">قالب فعال: ${esc(tpl.nameFa)}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" data-edit-doc="${esc(doc.id)}">${doc.status === "DRAFT" ? "✎ ویرایش کامل پیش‌نویس" : "✎ ویرایش کامل سند"}</button>
             <button class="btn btn-primary" data-action="open-doc-qr">QR کد و اشتراک‌گذاری</button>
             <button class="btn btn-navy" data-action="print-doc">چاپ / ذخیره PDF فارسی</button>
             <button class="btn btn-outline" data-nav="documents">بازگشت به فهرست</button>
@@ -3192,6 +3259,7 @@
         <div class="card stack no-print">
           <strong>عملیات سند</strong>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-primary" data-edit-doc="${esc(doc.id)}">${doc.status === "DRAFT" ? "✎ ویرایش کامل پیش‌نویس" : "✎ ویرایش کامل سند"}</button>
             <button class="btn btn-outline" data-action="open-sig">${doc.signatureDataUrl ? "ویرایش امضای مشتری" : "ثبت امضای مشتری با ماوس/انگشت"}</button>
             <button class="btn btn-outline" data-action="pick-template-for-doc">تغییر قالب سند</button>
             ${doc.status === "DRAFT" ? `<button class="btn btn-primary" data-doc-action="finalize">نهایی‌سازی سند</button>` : ""}
@@ -3965,6 +4033,7 @@
       if (ui.modal.target === "draft" && ui.draft) {
         ui.draft.signatureDataUrl = dataUrl;
         ui.draft.signerName = signer;
+        ui.draft.signedAt = formatShamsi(shamsiOffset(0));
       } else if (ui.modal.target === "doc") {
         const doc = state.documents.find((d) => d.id === ui.selectedDocId);
         if (doc) {
@@ -4861,9 +4930,39 @@
       ui.modal = { type: "signature", target: "draft", signerName: ui.draft.signerName || cust.fullName || "" };
       render();
     });
+    document.querySelectorAll("[data-action='cancel-draft-edit']").forEach((el) => {
+      el.addEventListener("click", () => {
+        const editingId = ui.draft?.editingDocId || null;
+        ui.draft = null;
+        if (editingId && state.documents.some((d) => d.id === editingId)) {
+          ui.selectedDocId = editingId;
+          ui.route = "detail";
+        } else {
+          ui.route = "dashboard";
+        }
+        render();
+      });
+    });
+    document.querySelectorAll("[data-edit-doc]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const docId = el.getAttribute("data-edit-doc");
+        const doc = state.documents.find((d) => d.id === docId);
+        if (!doc) return;
+        loadDocIntoDraft(doc);
+        ui.selectedDocId = doc.id;
+        ui.route = "create";
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
     document.querySelectorAll("[data-save-doc]").forEach((el) => {
       el.addEventListener("click", () => {
-        const isFinal = el.getAttribute("data-save-doc") === "final";
+        const saveMode = el.getAttribute("data-save-doc") || "draft";
+        const isFinal = saveMode === "final";
+        const editingId = ui.draft?.editingDocId || null;
+        const existingIdx = editingId ? state.documents.findIndex((x) => x.id === editingId) : -1;
+        const existingDoc = existingIdx >= 0 ? state.documents[existingIdx] : null;
         if (!ui.draft.items.length) return showToast("حداقل یک کالا یا خدمت اضافه کنید.");
         const invalidItem = ui.draft.items.find((it) => !String(it.title || "").trim());
         if (invalidItem) return showToast("لطفاً عنوان تمام ردیف‌های کالا یا خدمت را وارد کنید.");
@@ -4872,7 +4971,8 @@
           const meta = templateTierMeta(chosenTpl.tier);
           return showToast(`قالب انتخاب‌شده نیازمند ${meta.label} است؛ لطفاً قالب رایگان را انتخاب کنید یا اشتراک را فعال نمایید.`);
         }
-        if (isFinal) {
+        const consumesQuota = isFinal && (!existingDoc || existingDoc.status === "DRAFT");
+        if (consumesQuota) {
           if (enforceSubscriptionExpiry(state)) {
             saveState(true);
             showToast("مدت اشتراک شما به پایان رسیده و حساب به پلن رایگان بازگشته است.");
@@ -4883,15 +4983,61 @@
           if (state.subscription.plan === "FREE") state.subscription.finalizedToday += 1;
         }
         const cust = resolveDraftCustomer(ui.draft);
+        const {
+          editingDocId: _edId,
+          originalStatus: _origSt,
+          quickItemTitle: _qt,
+          quickItemUnit: _qu,
+          quickItemQty: _qq,
+          quickItemPrice: _qp,
+          ...cleanDraft
+        } = ui.draft;
+        const signedAtVal = cleanDraft.signatureDataUrl
+          ? (cleanDraft.signedAt || formatShamsi(shamsiOffset(0)))
+          : "";
+
+        if (existingDoc) {
+          const nextStatus = saveMode === "final"
+            ? "FINALIZED"
+            : saveMode === "keep"
+              ? existingDoc.status
+              : "DRAFT";
+          const updatedDoc = {
+            ...existingDoc,
+            ...cleanDraft,
+            id: existingDoc.id,
+            shareId: ensureDocShareId(existingDoc),
+            status: nextStatus,
+            customer: cust,
+            signedAt: signedAtVal
+          };
+          state.documents[existingIdx] = updatedDoc;
+          saveState();
+          if (nextStatus !== "DRAFT" && updatedDoc.shareId) {
+            publishPublicDocument(updatedDoc);
+          }
+          ui.draft = null;
+          ui.selectedDocId = updatedDoc.id;
+          ui.route = "detail";
+          showToast(
+            saveMode === "final"
+              ? "سند ویرایش و نهایی‌سازی شد."
+              : saveMode === "keep"
+                ? "تغییرات سند با موفقیت ذخیره شد."
+                : "تغییرات پیش‌نویس ذخیره شد."
+          );
+          return;
+        }
+
         const newId = `doc_${Date.now()}`;
-        const shareId = ensureDocShareId(ui.draft);
+        const shareId = ensureDocShareId(cleanDraft);
         const createdDoc = {
-          ...ui.draft,
+          ...cleanDraft,
           id: newId,
           shareId,
           status: isFinal ? "FINALIZED" : "DRAFT",
           customer: cust,
-          signedAt: ui.draft.signatureDataUrl ? formatShamsi(shamsiOffset(0)) : ""
+          signedAt: signedAtVal
         };
         state.documents.unshift(createdDoc);
         state.nextSeq += 1;

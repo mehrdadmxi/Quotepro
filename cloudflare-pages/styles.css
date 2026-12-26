@@ -2964,7 +2964,8 @@ body.modal-open {
   flex-wrap: wrap;
 }
 
-.doc-quick-approve-btn {
+.doc-quick-approve-btn,
+.doc-quick-edit-btn {
   min-height: 32px;
   padding: 4px 10px;
   font-size: 0.74rem;
