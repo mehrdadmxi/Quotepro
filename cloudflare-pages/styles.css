@@ -451,6 +451,27 @@ input[type="file"]::file-selector-button {
   box-shadow: 0 0 0 3px rgba(147, 197, 253, 0.26);
 }
 
+.input:disabled, .select:disabled, .textarea:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  background: rgba(15, 23, 42, 0.22);
+}
+
+.validity-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.validity-toggle-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+
 .money-input {
   direction: ltr;
   text-align: left;

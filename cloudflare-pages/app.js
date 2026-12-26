@@ -650,7 +650,7 @@
         doc.type === "INVOICE" ? 1 : 0,
         String(doc.status || "FINALIZED").slice(0, 12),
         issueStr,
-        Number(doc.validityDays) || 7,
+        isDocumentValidityVisible(doc) ? Math.max(1, Math.round(Number(doc.validityDays) || 7)) : 0,
         String(doc.templateId || "tpl_formal").slice(0, 24),
         String(store?.storeName || "").slice(0, maxMeta),
         includeGuildAndComp ? String(store?.guildName || "").slice(0, maxMeta) : "",
@@ -711,7 +711,8 @@
           type: arr[2] === 1 ? "INVOICE" : "PROFORMA",
           status: String(arr[3] || "FINALIZED"),
           issueDate,
-          validityDays: Number(arr[5]) || 7,
+          includeValidity: (Number(arr[5]) || 0) > 0,
+          validityDays: (Number(arr[5]) || 0) > 0 ? Number(arr[5]) : 7,
           templateId: String(arr[6] || "tpl_formal"),
           includeLogo: true,
           includeStamp: true,
@@ -745,7 +746,8 @@
 
   function buildInvoiceQrPayload(doc, store) {
     const totals = calcTotals(doc);
-    const expiry = addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7);
+    const showValidity = isDocumentValidityVisible(doc);
+    const expiry = showValidity ? addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7) : null;
     const statusMap = {
       DRAFT: "پیش‌نویس",
       FINALIZED: "نهایی‌شده",
@@ -761,7 +763,7 @@
       store?.guildName ? `صنف: ${store.guildName}` : "",
       `خریدار: ${doc.customer?.companyName ? `${doc.customer.companyName} (${doc.customer.fullName})` : (doc.customer?.fullName || "مشتری")}`,
       doc.customer?.phone ? `تماس خریدار: ${doc.customer.phone}` : "",
-      `تاریخ: ${formatShamsi(doc.issueDate)} | اعتبار: ${formatShamsi(expiry)}`,
+      showValidity ? `تاریخ: ${formatShamsi(doc.issueDate)} | اعتبار: ${formatShamsi(expiry)}` : `تاریخ: ${formatShamsi(doc.issueDate)}`,
       `اقلام: ${toFaDigits((doc.items || []).length)} ردیف`,
       `مبلغ نهایی: ${formatToman(totals.grandTotal)}`,
       `وضعیت: ${statusMap[doc.status] || doc.status || ""}`,
@@ -1169,6 +1171,7 @@
         sellerSignatureDataUrl: "",
         defaultTaxPercent: 0,
         taxCustomized: false,
+        defaultValidityEnabled: false,
         defaultValidityDays: 7,
         defaultNotes: ""
       },
@@ -1565,6 +1568,20 @@
     return Math.min(100, Math.max(0, num));
   }
 
+  function resolveStoreValidityEnabled(store) {
+    return Boolean(store && store.defaultValidityEnabled === true);
+  }
+
+  function resolveStoreDefaultValidityDays(store) {
+    const num = Math.round(Number(store?.defaultValidityDays) || 0);
+    if (!Number.isFinite(num) || num < 1) return 7;
+    return Math.min(365, num);
+  }
+
+  function isDocumentValidityVisible(doc) {
+    return Boolean(doc && doc.includeValidity === true && Number(doc.validityDays) > 0);
+  }
+
   function initNewDraft() {
     const year = shamsiOffset(0).year;
     ui.draft = {
@@ -1580,7 +1597,8 @@
       quickItemQty: 1,
       quickItemPrice: "",
       issueDate: shamsiOffset(0),
-      validityDays: state.store.defaultValidityDays || 7,
+      includeValidity: resolveStoreValidityEnabled(state.store),
+      validityDays: resolveStoreDefaultValidityDays(state.store),
       items: [],
       invoiceDiscount: 0,
       taxPercent: resolveStoreDefaultTax(state.store),
@@ -1632,7 +1650,8 @@
   function renderSampleVariantSheetHtml(doc, tpl, interactiveSig = false, storeOverride = null) {
     const store = storeOverride || state?.store || {};
     const totals = calcTotals(doc);
-    const expiry = addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7);
+    const showValidity = isDocumentValidityVisible(doc);
+    const expiry = showValidity ? addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7) : null;
     const v = tpl.sampleVariant;
     const storeName = store.storeName || "نام فروشگاه";
     const monogram = storeName.trim().slice(0, 1) || "ق";
@@ -1715,9 +1734,9 @@
               <h4>مشخصات خریدار</h4>
               <p>
                 <b>${esc(buyerTitle)}</b>
-                اعتبار تا: ${formatShamsi(expiry)}
-                ${doc.customer?.phone ? `<br>تماس: ${esc(doc.customer.phone)}` : ""}
-                ${doc.customer?.address ? `<br>${esc(doc.customer.address)}` : ""}
+                ${showValidity ? `اعتبار تا: ${formatShamsi(expiry)}` : ""}
+                ${doc.customer?.phone ? `${showValidity ? "<br>" : ""}تماس: ${esc(doc.customer.phone)}` : ""}
+                ${doc.customer?.address ? `${showValidity || doc.customer?.phone ? "<br>" : ""}${esc(doc.customer.address)}` : ""}
               </p>
             </div>
           </section>
@@ -1774,7 +1793,8 @@
       return renderSampleVariantSheetHtml(doc, tpl, interactiveSig, store);
     }
     const totals = calcTotals(doc);
-    const expiry = addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7);
+    const showValidity = isDocumentValidityVisible(doc);
+    const expiry = showValidity ? addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7) : null;
     const style = tpl.layout || "CLASSIC_NAVY";
     const isLuxury = tpl.cat === "لوکس";
     const isFormal = tpl.cat === "رسمی" || isLuxury;
@@ -1906,7 +1926,7 @@
             <div class="twin-card-head" style="background:${tpl.accent}44;color:#0f172a;">مشخصات خریدار</div>
             <div class="twin-card-body">
               <strong>${esc(doc.customer?.companyName ? `${doc.customer.companyName} (${doc.customer.fullName})` : doc.customer?.fullName || "-")}</strong>
-              <div style="font-size:0.78rem;color:${tpl.primary};font-weight:700;">اعتبار تا: ${formatShamsi(expiry)}</div>
+              ${showValidity ? `<div style="font-size:0.78rem;color:${tpl.primary};font-weight:700;">اعتبار تا: ${formatShamsi(expiry)}</div>` : ""}
               ${doc.customer?.phone ? `<div style="font-size:0.76rem;color:#475569;">تماس: ${esc(doc.customer.phone)}</div>` : ""}
               ${doc.customer?.address ? `<div style="font-size:0.76rem;color:#475569;">${esc(doc.customer.address)}</div>` : ""}
             </div>
@@ -1925,7 +1945,7 @@
           <div class="doc-buyer-row">
             <div class="row-between">
               <strong style="font-size:0.88rem;">خریدار: ${esc(doc.customer?.companyName ? `${doc.customer.companyName} (${doc.customer.fullName})` : doc.customer?.fullName || "-")}</strong>
-              <span style="font-size:0.8rem;color:${tpl.primary};font-weight:700;">اعتبار تا: ${formatShamsi(expiry)}</span>
+              ${showValidity ? `<span style="font-size:0.8rem;color:${tpl.primary};font-weight:700;">اعتبار تا: ${formatShamsi(expiry)}</span>` : ""}
             </div>
             ${doc.customer?.phone ? `<div style="font-size:0.78rem;color:#475569;margin-top:2px;">شماره تماس: ${esc(doc.customer.phone)}</div>` : ""}
             ${doc.customer?.address ? `<div style="font-size:0.78rem;color:#475569;">نشانی خریدار: ${esc(doc.customer.address)}</div>` : ""}
@@ -2742,7 +2762,14 @@
             <div class="field"><label>کد اقتصادی</label><input class="input" name="economicCode" value="${esc(s.economicCode)}" /></div>
             <div class="field"><label>شناسه ملی</label><input class="input" name="nationalId" value="${esc(s.nationalId)}" /></div>
             <div class="field"><label>مالیات پیش‌فرض (٪)</label><input class="input" name="defaultTaxPercent" type="number" min="0" max="100" step="0.5" value="${esc(resolveStoreDefaultTax(s))}" /></div>
-            <div class="field"><label>اعتبار پیش‌فرض (روز)</label><input class="input" name="defaultValidityDays" type="number" value="${esc(s.defaultValidityDays)}" /></div>
+            <div class="field validity-setting-field">
+              <label class="validity-toggle-label" for="store-validity-enabled">
+                <input type="checkbox" id="store-validity-enabled" name="defaultValidityEnabled" ${resolveStoreValidityEnabled(s) ? "checked" : ""} />
+                <span>اعتبار پیش‌فرض (روز)</span>
+              </label>
+              <input class="input" id="store-validity-days" name="defaultValidityDays" type="number" min="1" max="365" value="${esc(resolveStoreDefaultValidityDays(s))}" ${resolveStoreValidityEnabled(s) ? "" : "disabled"} />
+              <span class="page-sub" id="store-validity-hint" style="font-size:0.74rem;">${resolveStoreValidityEnabled(s) ? "فعال — تاریخ اعتبار در فاکتور نمایش داده می‌شود." : "غیرفعال — فقط در صورت تیک زدن در فاکتور ظاهر می‌شود."}</span>
+            </div>
           </div>
           <div class="field"><label>نشانی کامل</label><input class="input" name="address" value="${esc(s.address)}" /></div>
           <div class="field"><label>توضیحات پیش‌فرض پایین سند (اختیاری)</label><textarea class="textarea" name="defaultNotes" rows="2" placeholder="در صورت خالی ماندن، هنگام صدور سند هر متن دلخواه را تایپ کنید">${esc(s.defaultNotes)}</textarea></div>
@@ -3021,8 +3048,15 @@
           </div>
 
           <div class="row-between">
-            <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="draft-logo" ${d.includeLogo ? "checked" : ""} /> درج لوگوی فروشگاه</label>
-            <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="draft-stamp" ${d.includeStamp ? "checked" : ""} /> درج مهر فروشگاه</label>
+            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+              <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="draft-logo" ${d.includeLogo ? "checked" : ""} /> درج لوگوی فروشگاه</label>
+              <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="draft-stamp" ${d.includeStamp ? "checked" : ""} /> درج مهر فروشگاه</label>
+              <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="draft-include-validity" ${d.includeValidity ? "checked" : ""} /> درج اعتبار در فاکتور</label>
+              <span id="draft-validity-days-wrap" style="display:${d.includeValidity ? "inline-flex" : "none"};align-items:center;gap:6px;">
+                <input class="input" id="draft-validity-days" type="number" min="1" max="365" value="${esc(d.validityDays || 7)}" style="width:74px;padding:6px 8px;" />
+                <span class="page-sub" style="font-size:0.78rem;">روز</span>
+              </span>
+            </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-outline" data-action="open-seller-sig">${state.store.sellerSignatureDataUrl ? "ویرایش امضای فروشنده" : "ثبت امضای فروشنده"}</button>
               <button type="button" class="btn btn-outline" data-action="draft-sig">${d.signatureDataUrl ? "ویرایش امضای مشتری" : "ثبت امضای مشتری"}</button>
@@ -3183,7 +3217,8 @@
         address: ""
       },
       issueDate: shamsiOffset(0),
-      validityDays: state.store.defaultValidityDays || 7,
+      includeValidity: resolveStoreValidityEnabled(state.store),
+      validityDays: resolveStoreDefaultValidityDays(state.store),
       items: [
         { id: "s1", title: "کالا / خدمت شماره ۱", unit: "عدد", quantity: 1, unitPrice: 1000000, lineDiscount: 0 }
       ],
@@ -4438,6 +4473,18 @@
       showToast("امضای فروشنده حذف شد.");
     });
 
+    document.getElementById("store-validity-enabled")?.addEventListener("change", (e) => {
+      const enabled = Boolean(e.target.checked);
+      const daysInput = document.getElementById("store-validity-days");
+      const hint = document.getElementById("store-validity-hint");
+      if (daysInput) daysInput.disabled = !enabled;
+      if (hint) {
+        hint.textContent = enabled
+          ? "فعال — تاریخ اعتبار در فاکتور نمایش داده می‌شود."
+          : "غیرفعال — فقط در صورت تیک زدن در فاکتور ظاهر می‌شود.";
+      }
+    });
+
     document.getElementById("store-form")?.addEventListener("submit", (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -4450,7 +4497,14 @@
       state.store.nationalId = String(fd.get("nationalId") || "").trim();
       state.store.defaultTaxPercent = Math.min(100, Math.max(0, Number(toEnDigits(fd.get("defaultTaxPercent") ?? "0")) || 0));
       state.store.taxCustomized = true;
-      state.store.defaultValidityDays = Number(fd.get("defaultValidityDays") || 7);
+      const validityEnabled = Boolean(document.getElementById("store-validity-enabled")?.checked);
+      state.store.defaultValidityEnabled = validityEnabled;
+      if (validityEnabled) {
+        const rawDays = Number(toEnDigits(fd.get("defaultValidityDays") ?? "7"));
+        state.store.defaultValidityDays = Number.isFinite(rawDays) && rawDays >= 1 ? Math.min(365, Math.round(rawDays)) : 7;
+      } else {
+        state.store.defaultValidityDays = resolveStoreDefaultValidityDays(state.store);
+      }
       state.store.address = String(fd.get("address") || "").trim();
       state.store.defaultNotes = String(fd.get("defaultNotes") || "").trim();
       saveState();
@@ -4789,6 +4843,15 @@
     document.getElementById("draft-notes")?.addEventListener("input", (e) => { ui.draft.notes = e.target.value; });
     document.getElementById("draft-logo")?.addEventListener("change", (e) => { ui.draft.includeLogo = e.target.checked; });
     document.getElementById("draft-stamp")?.addEventListener("change", (e) => { ui.draft.includeStamp = e.target.checked; });
+    document.getElementById("draft-include-validity")?.addEventListener("change", (e) => {
+      ui.draft.includeValidity = Boolean(e.target.checked);
+      const wrap = document.getElementById("draft-validity-days-wrap");
+      if (wrap) wrap.style.display = ui.draft.includeValidity ? "inline-flex" : "none";
+    });
+    document.getElementById("draft-validity-days")?.addEventListener("input", (e) => {
+      const num = Number(toEnDigits(e.target.value));
+      if (Number.isFinite(num) && num >= 1) ui.draft.validityDays = Math.min(365, Math.round(num));
+    });
     document.querySelector("[data-action='preview-draft']")?.addEventListener("click", () => {
       ui.modal = { type: "preview-draft" };
       render();
@@ -5323,7 +5386,8 @@
       render();
       try {
         const totals = calcTotals(doc);
-        const expiry = addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7);
+        const showValidity = isDocumentValidityVisible(doc);
+        const expiry = showValidity ? addShamsiDays(doc.issueDate, Number(doc.validityDays) || 7) : null;
         const docSummary = [
           `نام فروشگاه: ${state.store.storeName}`,
           `شماره تلفن فروشگاه: ${state.store.phone}`,
@@ -5331,11 +5395,11 @@
           `شماره سند: ${doc.documentNumber}`,
           `نام مشتری: ${doc.customer?.fullName || ""} (${doc.customer?.companyName || ""})`,
           `تاریخ صدور شمسی: ${formatShamsi(doc.issueDate)}`,
-          `اعتبار تا: ${formatShamsi(expiry)}`,
+          showValidity ? `اعتبار تا: ${formatShamsi(expiry)}` : "",
           `تعداد اقلام: ${(doc.items || []).length}`,
           `مبلغ نهایی قابل پرداخت: ${formatToman(totals.grandTotal)}`,
           `توضیحات: ${doc.notes || ""}`
-        ].join("\n");
+        ].filter(Boolean).join("\n");
         const res = await fetch("/api/ai-quote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
